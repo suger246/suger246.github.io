@@ -2340,12 +2340,12 @@ function buildKeyboard() {
     html += `<div aria-hidden="true" class="kb-white-face" style="left:${i * whiteW}px;width:${whiteW}px;height:${KEY_H}px"></div>`;
   });
   whites.forEach((m, i) => {
-    html += `<button type="button" onclick="A.key(${m})" aria-label="${noteName(m, 0)}を追加" class="kb-white-hit" style="left:${i * whiteW}px;width:${whiteW}px;top:${WHITE_HIT_TOP}px;height:${KEY_H - WHITE_HIT_TOP}px">`
+    html += `<button type="button" data-midi="${m}" aria-label="${noteName(m, 0)}を追加" class="kb-white-hit" style="left:${i * whiteW}px;width:${whiteW}px;top:${WHITE_HIT_TOP}px;height:${KEY_H - WHITE_HIT_TOP}px">`
       + (stringMark[m] ? `<span class="kb-string">${stringMark[m]}</span>` : "")
       + `<span style="font-size:10px;font-weight:500">${solfege(m, 0)}</span><span style="font-size:9px;opacity:.7">${noteName(m, 0)}</span></button>`;
   });
   blacks.forEach(({ midi, afterWhite }) => {
-    html += `<button type="button" onclick="A.key(${midi})" aria-label="${noteName(midi, 0)}を追加" class="kb-black" style="left:${afterWhite * whiteW - blackW / 2}px;width:${blackW}px;height:${BLACK_H}px"></button>`;
+    html += `<button type="button" data-midi="${midi}" aria-label="${noteName(midi, 0)}を追加" class="kb-black" style="left:${afterWhite * whiteW - blackW / 2}px;width:${blackW}px;height:${BLACK_H}px"></button>`;
   });
   html += `</div></div>`;
   wrap.innerHTML = html;
@@ -2566,11 +2566,85 @@ init();
 </script>
 <script>
 "use strict";
-/* iOS Safari double-tap zoom guard: touch-action: manipulation is the
-   primary fix; this only blocks the zoom gestures themselves and never
-   cancels taps, so rapid keyboard input (Do-Re-Mi-Fa...) is unaffected. */
-document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
-document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+/* iOS（Safari / Muse アプリ内ブラウザ等の WKWebView）ダブルタップズーム対策。
+   touch-action: manipulation だけでは WebView でズームが止まらないため、
+   JavaScript で強く止める：
+   1) 鍵盤は pointerdown で即発火（click を待たない）ので、速い連打でも音が欠けない。
+      他の主要ボタン・五線譜の音符もタッチ時は pointerdown で先に実行する。
+   2) document の touchend を監視し、前回から 350ms 以内の連続タップは
+      preventDefault してダブルタップズーム（と click の発生自体）を止める。
+      入力は 1) で済んでいるので、2) で click が消えても操作は失われない。
+   3) touchmove には触らないので縦スクロールは従来通り。ピンチは
+      gesturestart の防止のみ。 */
+(function () {
+  var lastTouchEnd = 0;
+  document.addEventListener("touchend", function (e) {
+    var now = Date.now();
+    var t = e.target;
+    var tag = t && t.tagName ? t.tagName : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") { lastTouchEnd = now; return; }
+    if (now - lastTouchEnd <= 350) e.preventDefault();
+    lastTouchEnd = now;
+  }, { passive: false });
+  document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
+
+  /* pointerdown で実行した操作の「後追い click」を二重発火させないための記録。
+     要素は再描画で差し替わることがあるため、要素ではなく操作内容（onclick 文字列 /
+     鍵盤の音高）をキーにする。 */
+  var lastAct = {};
+  var allowClick = (typeof WeakSet !== "undefined") ? new WeakSet() : null;
+  function actKey(el) {
+    if (!el) return "";
+    var dm = el.getAttribute && el.getAttribute("data-midi");
+    if (dm != null) return "key:" + dm;
+    return (el.getAttribute && el.getAttribute("onclick")) || "";
+  }
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var el = t.closest(".kb-white-hit, .kb-black, button[onclick], g[onclick]");
+    if (!el) return;
+    if (allowClick && allowClick.has(el)) return; /* pointerdown からのプログラム実行分は通す */
+    var k = actKey(el);
+    var at = lastAct[k];
+    if (k && at && Date.now() - at < 1000) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+
+  document.addEventListener("pointerdown", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    /* 鍵盤：ポインター種別を問わず pointerdown で即入力する */
+    var kb = t.closest(".kb-white-hit, .kb-black");
+    if (kb) {
+      if (kb.disabled) return;
+      var midi = parseInt(kb.getAttribute("data-midi"), 10);
+      if (!isNaN(midi) && window.A && typeof window.A.key === "function") {
+        lastAct["key:" + midi] = Date.now();
+        e.preventDefault();
+        window.A.key(midi);
+      }
+      return;
+    }
+    /* それ以外はタッチ／ペンのときだけ先行実行する（マウスは通常の click で十分） */
+    if (e.pointerType === "mouse") return;
+    var el = t.closest("button[onclick], g[onclick]");
+    if (!el || el.disabled) return;
+    lastAct[actKey(el)] = Date.now();
+    var oc = el.getAttribute("onclick") || "";
+    var sm = oc.match(/^A\.selectNote\((\d+)\)$/);
+    if (sm && window.A && typeof window.A.selectNote === "function") {
+      e.preventDefault();
+      window.A.selectNote(parseInt(sm[1], 10));
+      return;
+    }
+    if (typeof el.click === "function") {
+      if (allowClick) allowClick.add(el);
+      el.click();
+      if (allowClick) allowClick.delete(el);
+    }
+  }, { passive: false });
+})();
 </script>
 </body>
 </html>
