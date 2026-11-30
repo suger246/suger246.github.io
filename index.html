@@ -1239,7 +1239,7 @@ const S = {
   metroSubdivision: 1,
   isMetroOnly: false,
   metroBeat: null,
-  dockFolded: false,
+  dockFoldLevel: 0,
   saveError: null,
   savePending: false,
   pendingDeleteId: null,
@@ -2187,6 +2187,10 @@ const STOP_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentC
 
 function renderDock() {
   const dock = $("dock");
+  // 折りたたみ4段階：0=全部ひらく / 1=補助（再生補助・テンポ・メトロノーム）をたたむ / 2=全部たたむ / 3=鍵盤だけたたむ（補助は表示）
+  const auxHidden = S.dockFoldLevel === 1 || S.dockFoldLevel === 2;
+  const kbHidden = S.dockFoldLevel === 2 || S.dockFoldLevel === 3;
+  const foldLabel = S.dockFoldLevel < 2 ? "▾ たたむ" : "▸ ひらく";
   dock.innerHTML = `
   <div class="container dock-inner" id="dockInner">
     <div style="display:flex;align-items:center;gap:${isDense() ? 6 : 10}px;padding-top:${isDense() ? 4 : 8}px">
@@ -2197,9 +2201,9 @@ function renderDock() {
           <span id="metroDots" style="display:none;align-items:center;gap:4px;flex-shrink:0"></span>
           <span style="flex:1"></span>
           <button type="button" id="dockDelete" onclick="A.dockDelete()" aria-label="選択中の音を削除（固定画面）" class="pill" style="border:1px solid var(--red-border);color:var(--red);background:transparent">削除</button>
-          <button type="button" id="dockFold" onclick="A.toggleDockFold()" aria-expanded="${!S.dockFolded}" aria-label="再生・テンポ・メトロノームの操作を開閉" class="pill" style="border:1px solid var(--border);background:transparent">${S.dockFolded ? "▸ ひらく" : "▾ たたむ"}</button>
+          <button type="button" id="dockFold" onclick="A.toggleDockFold()" aria-expanded="${S.dockFoldLevel !== 2}" aria-label="再生・テンポ・メトロノーム・鍵盤の表示を切り替え" class="pill" style="border:1px solid var(--border);background:transparent">${foldLabel}</button>
         </div>
-        <div id="dockFoldRows" style="${S.dockFolded ? "display:none" : ""}">
+        <div id="dockFoldRows" style="${auxHidden ? "display:none" : ""}">
           <div style="margin-top:2px;display:flex;flex-wrap:wrap;align-items:center;gap:6px">
             <button type="button" id="playFromBtn" onclick="A.playFrom()" class="pill" style="border:1px solid var(--border)">選択中から再生</button>
             <button type="button" onclick="A.refA()" aria-label="基準音A（442Hz）を鳴らす" class="pill" style="border:1px solid var(--border);background:transparent;display:flex;flex-direction:column;align-items:center;line-height:1.15;padding:2px 8px">
@@ -2216,7 +2220,7 @@ function renderDock() {
         </div>
       </div>
     </div>
-    <div id="metroRow" class="metro-row" role="group" aria-label="メトロノーム" style="${S.dockFolded ? "display:none" : ""}">
+    <div id="metroRow" class="metro-row" role="group" aria-label="メトロノーム" style="${auxHidden ? "display:none" : ""}">
       <span style="flex-shrink:0;font-size:11px;font-weight:600;color:var(--dim)">刻み</span>
       ${METRONOME_SUBDIVISIONS.map((s) => `<button type="button" data-sub="${s.value}" onclick="A.setSubdiv(${s.value})" aria-pressed="${S.metroSubdivision === s.value}" aria-label="刻みを${s.label}にする（${s.hint}）" class="pill metro-sub"></button>`).join("")}
       <button type="button" id="tglMetro" onclick="A.toggleMetronome()" role="switch" aria-label="メトロノーム音" class="pill"></button>
@@ -2224,7 +2228,7 @@ function renderDock() {
       <button type="button" id="tglLoop" onclick="A.toggleLoop()" role="switch" aria-label="ループ" class="pill"></button>
       <button type="button" id="metroOnlyBtn" onclick="A.toggleMetroOnly()" aria-pressed="false" aria-label="メトロノームのみで刻む" class="pill"></button>
     </div>
-    <div id="kbWrap" style="margin-top:4px"></div>
+    <div id="kbWrap" style="margin-top:4px${kbHidden ? ";display:none" : ""}"></div>
   </div>`;
   buildKeyboard();
   updateDock();
@@ -2452,11 +2456,15 @@ window.A = {
   dockPlay: () => { if (S.isPlaying) stopPlayback(); else startPlayback(0); },
   dockDelete: () => deleteSelected(),
   toggleDockFold: () => {
-    S.dockFolded = !S.dockFolded;
-    const rows = $("dockFoldRows"), metro = $("metroRow"), fold = $("dockFold");
-    if (rows) rows.style.display = S.dockFolded ? "none" : "";
-    if (metro) metro.style.display = S.dockFolded ? "none" : "";
-    if (fold) { fold.textContent = S.dockFolded ? "▸ ひらく" : "▾ たたむ"; fold.setAttribute("aria-expanded", String(!S.dockFolded)); }
+    // 1つのボタンで4段階を巡回：全部ひらく → 補助をたたむ → 全部たたむ → 鍵盤だけたたむ（補助は表示）→ 全部ひらく
+    S.dockFoldLevel = (S.dockFoldLevel + 1) % 4;
+    const auxHidden = S.dockFoldLevel === 1 || S.dockFoldLevel === 2;
+    const kbHidden = S.dockFoldLevel === 2 || S.dockFoldLevel === 3;
+    const rows = $("dockFoldRows"), metro = $("metroRow"), kb = $("kbWrap"), fold = $("dockFold");
+    if (rows) rows.style.display = auxHidden ? "none" : "";
+    if (metro) metro.style.display = auxHidden ? "none" : "";
+    if (kb) kb.style.display = kbHidden ? "none" : "";
+    if (fold) { fold.textContent = S.dockFoldLevel < 2 ? "▾ たたむ" : "▸ ひらく"; fold.setAttribute("aria-expanded", String(S.dockFoldLevel !== 2)); }
     renderNoticePos();
   },
   playFrom: () => playFromSelected(),
