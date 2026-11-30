@@ -44,13 +44,19 @@ color-scheme: light dark;
 }
 }
 * { box-sizing: border-box;}
-html, body { margin: 0; padding: 0;}
+html, body { margin: 0; padding: 0; touch-action: manipulation;}
 body {
 font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
 background: var(--bg);
 color: var(--text);
 -webkit-tap-highlight-color: transparent;
+touch-action: manipulation;
 }
+button, input, select, textarea, a, label,
+#viewport, #app, #dock,
+.kb-white-hit, .kb-black, .kb-scroll,
+.len-btn, .rest-btn, .btn-sm, .pill, .chip,
+.play-btn, .thumb, [onclick] { touch-action: manipulation; }
 .font-score { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;}
 .font-music { font-family: "Noto Music", "Shippori Mincho", serif;}
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer;}
@@ -2557,6 +2563,14 @@ function init() {
   window.addEventListener("pagehide", () => player.stop());
 }
 init();
+</script>
+<script>
+"use strict";
+/* iOS Safari double-tap zoom guard: touch-action: manipulation is the
+   primary fix; this only blocks the zoom gestures themselves and never
+   cancels taps, so rapid keyboard input (Do-Re-Mi-Fa...) is unaffected. */
+document.addEventListener("gesturestart", function (e) { e.preventDefault(); }, { passive: false });
+document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
 </script>
 </body>
 </html>
