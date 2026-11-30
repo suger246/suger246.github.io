@@ -1,0 +1,2554 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<meta name="color-scheme" content="light dark" />
+<link rel="icon" href="data:," />
+<title>バイオリン フレーズプレイヤー（GitHub版）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600;700&family=Noto+Music&display=swap" rel="stylesheet" />
+<style>
+:root {
+color-scheme: light dark;
+--bg: #efe9dd;
+--surface: #faf6ec;
+--surface-2: #f3ecdc;
+--text: #211812;
+--dim: #7a6a58;
+--border: #ddd2bd;
+--accent: #9a3412;
+--accent-soft: #f5e3d3;
+--gold: #d97706;
+--paper: #fdfaf2;
+--ink: #211812;
+--red: #b91c1c;
+--red-border: #fca5a5;
+}
+@media (prefers-color-scheme: dark) {
+:root {
+--bg: #171310;
+--surface: #241d17;
+--surface-2: #2e251d;
+--text: #f2e9da;
+--dim: #b3a28a;
+--border: #453829;
+--accent: #e08a5a;
+--accent-soft: #3d2a1c;
+--gold: #f5b942;
+--paper: #fdfaf2;
+--ink: #211812;
+--red: #fca5a5;
+--red-border: #7f1d1d;
+}
+}
+* { box-sizing: border-box;}
+html, body { margin: 0; padding: 0;}
+body {
+font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+background: var(--bg);
+color: var(--text);
+-webkit-tap-highlight-color: transparent;
+}
+.font-score { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;}
+.font-music { font-family: "Noto Music", "Shippori Mincho", serif;}
+button { font: inherit; color: inherit; background: none; border: none; cursor: pointer;}
+button:disabled { cursor: default;}
+input, select, textarea { font: inherit; color: inherit;}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;}
+
+/* ---- app frame (normal / rotated share one structure) ---- */
+#viewport { position: fixed; inset: 0; overflow: hidden; background: var(--bg);}
+#app { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text);}
+#app.rotated { inset: auto;}
+#scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;}
+.container { margin: 0 auto; width: 100%; max-width: 48rem; padding-left: 12px; padding-right: 12px;}
+.container.wide { max-width: 72rem;}
+.dense .container { padding-left: 8px; padding-right: 8px;}
+
+/* ---- cards & small buttons (本家: btnSm / secPad) ---- */
+.card { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 8px; margin-top: 8px;}
+.dense .card { padding: 6px; margin-top: 6px;}
+.btn-sm { min-height: 0; border-radius: 6px; padding: 4px 10px; font-size: 12px; line-height: 1.35;}
+.dense .btn-sm { padding: 2px 8px; font-size: 11px;}
+.btn-border { border: 1px solid var(--border); background: var(--surface); font-weight: 500;}
+.btn-accent { background: var(--accent); color: #fff; font-weight: 600;}
+.btn-accent:disabled { opacity:.4;}
+.btn-toggle-sm { min-height: 0; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-2); padding: 2px 8px; font-size: 11px; font-weight: 500;}
+.sec-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;}
+.sec-title { font-size: 12px; font-weight: 600;}
+.chip { border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600;}
+
+.len-btn { border-radius: 6px; padding: 6px 10px; font-size: 13px; background: var(--surface-2); color: var(--text); font-weight: 500;}
+.dense .len-btn { padding: 4px 8px; font-size: 12px;}
+.len-btn.on { background: var(--accent); color: #fff;}
+.row-break { flex-basis: 100%; height: 0;}
+
+.rest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;}
+.dense .rest-grid { gap: 4px;}
+.rest-btn { display: flex; min-height: 0; align-items: center; justify-content: center; gap: 2px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent-soft); font-weight: 600; color: var(--accent); padding: 4px 2px; font-size: 12px;}
+.dense .rest-btn { font-size: 11px;}
+.rest-btn .glyph { font-size: 13px; line-height: 1;}
+
+/* ---- staff ---- */
+.staff-card { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); margin-top: 8px; padding: 6px; background: var(--paper);}
+.dense .staff-card { margin-top: 6px; padding: 4px;}
+.staff-count { display: flex; justify-content: flex-end; padding: 4px 6px 2px;}
+.staff-count span { font-size: 11px; font-weight: 600; color: #5c4f3a; font-variant-numeric: tabular-nums;}
+
+/* ---- dock ---- */
+#dock { flex: 0 0 auto; border-top: 1px solid var(--border); background: var(--surface); box-shadow: 0 -4px 16px rgba(0,0,0,.08); padding-bottom: env(safe-area-inset-bottom, 0px);}
+#app.rotated #dock { padding-bottom: 0;}
+.dock-inner { padding-bottom: 8px;}
+#app.rotated .dock-inner { padding-bottom: 2px;}
+.play-btn { display: flex; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; background: var(--accent); color: #fff; width: 44px; height: 44px;}
+.dense .play-btn { width: 36px; height: 36px;}
+.play-btn:disabled { opacity:.4;}
+.pill { min-height: 0; flex-shrink: 0; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600;}
+.metro-row { margin-top: 4px; display: flex; align-items: center; gap: 4px; padding-bottom: 2px; flex-wrap: wrap;}
+.dense .metro-row { flex-wrap: nowrap; overflow-x: auto;}
+.metro-beat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px;}
+
+/* ---- keyboard ---- */
+.kb-scroll { overflow-x: auto; border-radius: 8px; border: 1px solid var(--border);}
+.kb-stage { position: relative;}
+.kb-white-face { position: absolute; top: 0; border-right: 1px solid #cbbfa5; background: #fffdf6; pointer-events: none;}
+.kb-white-hit { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 6px; color: #5c4f3a; background: transparent;}
+.kb-black { position: absolute; top: 0; z-index: 10; border-radius: 0 0 6px 6px; background: #2a2019;}
+.kb-string { margin-bottom: 2px; border-radius: 3px; background: #9a3412; padding: 0 4px; font-size: 9px; font-weight: 700; color: #fff; line-height: 1.5;}
+
+/* ---- library ---- */
+.lib-head { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 6px; background: var(--bg); padding: 10px 4px; margin: 0 -4px;}
+.dense .lib-head { padding: 6px 4px;}
+.lib-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border);}
+.lib-item:first-child { border-top: none;}
+
+/* ---- overlays ---- */
+.overlay { position: absolute; inset: 0; z-index: 40;}
+.viewer-bg { display: flex; flex-direction: column; background: rgba(0,0,0,.95);}
+.confirm-bg { display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.5); padding: 0 24px;}
+.confirm-box { width: 100%; max-width: 24rem; border-radius: 12px; background: var(--surface); padding: 16px; box-shadow: 0 20px 40px rgba(0,0,0,.3);}
+#notice { position: absolute; left: 0; right: 0; z-index: 30; display: flex; justify-content: center; padding: 0 12px; pointer-events: none;}
+#notice .bar { pointer-events: auto; display: flex; max-width: 100%; align-items: center; gap: 8px; border-radius: 999px; background: #2a2019; padding: 8px 8px 8px 16px; color: #fff; box-shadow: 0 8px 20px rgba(0,0,0,.25);}
+#notice .bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500;}
+#notice .undo { flex-shrink: 0; border-radius: 999px; background: #fff; padding: 4px 12px; font-size: 12px; font-weight: 700; color: #2a2019;}
+#notice .close { flex-shrink: 0; border-radius: 999px; padding: 4px 8px; font-size: 12px; color: rgba(255,255,255,.8);}
+
+.thumb-row { margin-top: 8px; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;}
+.thumb { display: flex; height: 56px; width: 80px; flex-shrink: 0; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; border: 2px solid var(--border); background: var(--paper); padding: 0;}
+.thumb.on { border-color: var(--accent);}
+.thumb img { width: 100%; height: 100%; object-fit: cover;}
+
+textarea.share { margin-top: 6px; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); padding: 6px 8px; font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.6;}
+.err-text { font-size: 11px; font-weight: 600; color: var(--red);}
+select { background: transparent; font-weight: 600;}
+.settings-chip { display: flex; min-height: 0; align-items: center; gap: 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); padding: 4px 8px; font-size: 12px;}
+.dense .settings-chip { padding: 2px 6px; font-size: 11px;}
+</style>
+</head>
+<body>
+<div id="viewport">
+<div id="app">
+<div id="scroll">
+<div id="mainView" class="container"></div>
+<div id="libraryView" class="container" style="display:none"></div>
+</div>
+<div id="dock"></div>
+<div id="notice" style="display:none"></div>
+<div id="viewerRoot"></div>
+<div id="confirmRoot"></div>
+</div>
+</div>
+<script>
+"use strict";
+/* ================================================================
+バイオリン フレーズプレイヤー（GitHub版）
+本家「バイオリン フレーズプレイヤー」の現在の姿を土台に再現。
+唯一の違い：保存先はサーバーではなく、この端末のブラウザ内
+（localStorage）。曲一覧・下書き・元の楽譜の写真を端末内に
+永続保存する。GitHub Pages に置いて使う前提の静的版。
+================================================================ */
+
+/* ================= music.ts の移植 ================= */
+const A4_HZ = 442;
+function midiToFreq(midi) { return A4_HZ * Math.pow(2, (midi - 69) / 12);}
+
+const SHARP_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+const FLAT_NAMES = ["C","Db","D","Eb","E","F","Gb","G","Ab","A","Bb","B"];
+const SOLFEGE_SHARP = { C:"ド","C#":"ド#",D:"レ","D#":"レ#",E:"ミ",F:"ファ","F#":"ファ#",G:"ソ","G#":"ソ#",A:"ラ","A#":"ラ#",B:"シ"};
+const SOLFEGE_FLAT = { C:"ド",Db:"レ♭",D:"レ",Eb:"ミ♭",E:"ミ",F:"ファ",Gb:"ソ♭",G:"ソ",Ab:"ラ♭",A:"ラ",Bb:"シ♭",B:"シ"};
+
+function noteName(midi, keySig) {
+const names = keySig < 0? FLAT_NAMES: SHARP_NAMES;
+const name = names[midi % 12]?? "C";
+const octave = Math.floor(midi / 12) - 1;
+return `${name}${octave}`;
+}
+function solfege(midi, keySig) {
+const names = keySig < 0? FLAT_NAMES: SHARP_NAMES;
+const table = keySig < 0? SOLFEGE_FLAT: SOLFEGE_SHARP;
+const name = names[midi % 12]?? "C";
+return table[name]?? name;
+}
+
+const LETTER_STEP = { C:0, D:1, E:2, F:3, G:4, A:5, B:6};
+const NATURAL_MIDI = { C:0, D:2, E:4, F:5, G:7, A:9, B:11};
+
+function staffStep(midi, keySig) {
+const sharpOrder = ["F","C","G","D","A","E","B"];
+const flatOrder = ["B","E","A","D","G","C","F"];
+const keyAlt = {};
+if (keySig > 0) sharpOrder.slice(0, keySig).forEach((l) => (keyAlt[l] = 1));
+if (keySig < 0) flatOrder.slice(0, -keySig).forEach((l) => (keyAlt[l] = -1));
+const candidates = [];
+const octave = Math.floor(midi / 12) - 1;
+const letters = ["C","D","E","F","G","A","B"];
+for (const oct of [octave - 1, octave, octave + 1]) {
+for (const letter of letters) {
+const naturalMidi = (oct + 1) * 12 + (NATURAL_MIDI[letter]?? 0);
+const diff = midi - naturalMidi;
+if (diff < -1 || diff > 1) continue;
+const key = keyAlt[letter]?? 0;
+let accidental, rank;
+if (diff === key) { accidental = 0; rank = 0;}
+else if (diff === 0) { accidental = 2; rank = 1;}
+else if (key === 0) {
+accidental = diff;
+rank = (keySig === 0 || (keySig > 0 && diff === 1) || (keySig < 0 && diff === -1))? 2: 3;
+} else { accidental = diff; rank = 4;}
+const tieBreak = rank >= 2 && diff!== 0? ((keySig < 0? diff === 1: diff === -1)? 0.5: 0): 0;
+candidates.push({ step: oct * 7 + (LETTER_STEP[letter]?? 0), accidental, score: rank + tieBreak});
+}
+}
+candidates.sort((a, b) => a.score - b.score);
+const best = candidates[0];
+if (best) return { step: best.step, accidental: best.accidental};
+const pc = midi % 12;
+const sharpName = SHARP_NAMES[pc]?? "C";
+const letter = sharpName.charAt(0);
+return { step: octave * 7 + (LETTER_STEP[letter]?? 0), accidental: sharpName.includes("#")? 1: 0};
+}
+const BOTTOM_LINE_STEP = 30;
+
+const DURATIONS = [
+{ beats: 4, label: "全音符", short: "全"},
+{ beats: 3, label: "付点2分音符", short: "2·"},
+{ beats: 2, label: "2分音符", short: "2"},
+{ beats: 1, label: "4分音符", short: "4"},
+{ beats: 1.5, label: "付点4分音符", short: "4·"},
+{ beats: 1.75, label: "複付点4分音符", short: "4··"},
+{ beats: 0.5, label: "8分音符", short: "8"},
+{ beats: 0.75, label: "付点8分音符", short: "8·"},
+{ beats: 0.875, label: "複付点8分音符", short: "8··"},
+{ beats: 0.25, label: "16分音符", short: "16"},
+{ beats: 0.375, label: "付点16分音符", short: "16·"},
+{ beats: 0.4375, label: "複付点16分音符", short: "16··"},
+{ beats: 0.125, label: "32分音符", short: "32"},
+{ beats: 0.1875, label: "付点32分音符", short: "32·"},
+];
+const TRIPLET_DURATIONS = [
+{ beats: 4 / 3, label: "2分三連符", short: "2三", triplet: true},
+{ beats: 2 / 3, label: "4分三連符", short: "4三", triplet: true},
+{ beats: 1 / 3, label: "8分三連符", short: "8三", triplet: true},
+{ beats: 1 / 6, label: "16分三連符", short: "16三", triplet: true},
+];
+const TRIPLET_BEATS = [4 / 3, 2 / 3, 1 / 3, 1 / 6, 1 / 12];
+function approxBeats(a, b) { return Math.abs(a - b) < 0.001;}
+function isTripletBeats(beats) { return TRIPLET_BEATS.some((b) => approxBeats(beats, b));}
+function writtenBeatsOf(note) { return note.triplet? note.beats * 1.5: note.beats;}
+function dotCount(beats) {
+if (beats === 1.75 || beats === 0.875 || beats === 0.4375) return 2;
+if ([3, 1.5, 0.75, 0.375, 0.1875].includes(beats)) return 1;
+return 0;
+}
+function flagCount(beats) {
+if (beats >= 1) return 0;
+if (beats > 0.4375) return 1;
+if (beats > 0.1875) return 2;
+return 3;
+}
+function durationLabel(beats, triplet = false) {
+if (triplet) return TRIPLET_DURATIONS.find((d) => approxBeats(d.beats, beats))?.label?? "三連符";
+return DURATIONS.find((d) => d.beats === beats)?.label?? `${beats}拍`;
+}
+function beatsText(beats, triplet = false) {
+if (triplet) {
+if (approxBeats(beats, 4 / 3)) return "2分三連符（1と1/3拍）";
+if (approxBeats(beats, 2 / 3)) return "4分三連符（2/3拍）";
+if (approxBeats(beats, 1 / 3)) return "8分三連符（1/3拍）";
+if (approxBeats(beats, 1 / 6)) return "16分三連符（1/6拍）";
+if (approxBeats(beats, 1 / 12)) return "32分三連符（1/12拍）";
+return `三連符（${Math.round(beats * 100) / 100}拍）`;
+}
+if (beats === 4) return "4拍";
+if (beats === 3) return "3拍";
+if (beats === 2) return "2拍";
+if (beats === 1.75) return "4分+8分+16分";
+if (beats === 1.5) return "1拍半";
+if (beats === 1) return "1拍";
+if (beats === 0.875) return "8分+16分+32分";
+if (beats === 0.75) return "8分+16分";
+if (beats === 0.5) return "半拍";
+if (beats === 0.4375) return "16分+32分+64分";
+if (beats === 0.375) return "16分+32分";
+if (beats === 0.25) return "4分の1拍";
+if (beats === 0.1875) return "32分+64分";
+if (beats === 0.125) return "8分の1拍";
+return `${beats}拍`;
+}
+
+const PLAIN_BEATS = [4, 3, 2, 1.75, 1.5, 1, 0.875, 0.75, 0.5, 0.4375, 0.375, 0.25, 0.1875, 0.125];
+const ALLOWED_BEATS = [...PLAIN_BEATS,...TRIPLET_BEATS];
+function snapTo(beats, allowed) {
+let best = 1, bestDiff = Infinity;
+for (const b of allowed) { const d = Math.abs(b - beats); if (d < bestDiff) { bestDiff = d; best = b;}}
+return best;
+}
+function snapToAllowed(beats) { return snapTo(beats, ALLOWED_BEATS);}
+function snapToPlain(beats) { return snapTo(beats, PLAIN_BEATS);}
+
+const TOKEN_RE = /^([A-Ga-g])([#♯b♭]?)(-?\d)?(?::([0-9.]+))?$/;
+const SOLFEGE_RE = /^(ド|レ|ミ|ファ|ソ|ラ|シ)([#♯b♭])?(\d)?(?::([0-9.]+))?$/;
+const SOLFEGE_TO_LETTER = { ド:"C", レ:"D", ミ:"E", ファ:"F", ソ:"G", ラ:"A", シ:"B"};
+
+function parseNotation(text) {
+const notes = [];
+const errors = [];
+const tokens = text.split(/[\s,、]+/).filter(Boolean);
+let pendingSlurStart = false;
+let pendingPhraseBreak = false;
+let inTriplet = false;
+const convertBeats = (raw, tripletGroup) => {
+const safe = Number.isFinite(raw) && raw > 0? raw: 1;
+if (tripletGroup) return { beats: snapToPlain(safe) * (2 / 3), triplet: true};
+const beats = snapToAllowed(safe);
+return { beats, triplet: isTripletBeats(beats)};
+};
+for (const rawToken of tokens) {
+if (rawToken === "|" || rawToken === "｜") { pendingPhraseBreak = true; continue;}
+if (rawToken === "(" || rawToken === "（") { pendingSlurStart = true; continue;}
+if (rawToken === ")" || rawToken === "）") {
+const prev = notes[notes.length - 1];
+if (prev) prev.slurEnd = true;
+continue;
+}
+if (rawToken === "{" || rawToken === "｛") { inTriplet = true; continue;}
+if (rawToken === "}" || rawToken === "｝") { inTriplet = false; continue;}
+let token = rawToken;
+let slurStart = pendingSlurStart; pendingSlurStart = false;
+let phraseBreak = pendingPhraseBreak; pendingPhraseBreak = false;
+let slurEnd = false, tieToNext = false;
+let tripletGroup = inTriplet, closesTriplet = false;
+if (token.startsWith("{") || token.startsWith("｛")) { tripletGroup = true; inTriplet = true; token = token.slice(1);}
+if (token.startsWith("|") || token.startsWith("｜")) { phraseBreak = true; token = token.slice(1);}
+if (token.startsWith("(")) { slurStart = true; token = token.slice(1);}
+if (token.startsWith("|") || token.startsWith("｜")) { phraseBreak = true; token = token.slice(1);}
+if (token.endsWith(")")) { slurEnd = true; token = token.slice(0, -1);}
+if (token.endsWith("~")) { tieToNext = true; token = token.slice(0, -1);}
+if (token.endsWith(")")) { slurEnd = true; token = token.slice(0, -1);}
+if (token.endsWith("}") || token.endsWith("｝")) { tripletGroup = true; closesTriplet = true; token = token.slice(0, -1);}
+const flags = {
+...(tieToNext? { tieToNext: true}: {}),
+...(slurStart? { slurStart: true}: {}),
+...(slurEnd? { slurEnd: true}: {}),
+...(phraseBreak? { phraseBreak: true}: {}),
+};
+if (/^(R|REST|休)$/i.test(token) || /^R:([0-9.]+)$/i.test(token) || /^休:([0-9.]+)$/.test(token)) {
+const m = token.match(/:([0-9.]+)$/);
+const rawBeats = m?.[1]? parseFloat(m[1]): 1;
+const conv = convertBeats(rawBeats, tripletGroup);
+notes.push({
+midi: null, beats: conv.beats, isRest: true,
+...(conv.triplet? { triplet: true}: {}),
+...(slurStart? { slurStart: true}: {}),
+...(slurEnd? { slurEnd: true}: {}),
+...(phraseBreak? { phraseBreak: true}: {}),
+});
+if (closesTriplet) inTriplet = false;
+continue;
+}
+const sm = token.match(SOLFEGE_RE);
+if (sm) {
+const letter = SOLFEGE_TO_LETTER[sm[1]?? "ド"]?? "C";
+const acc = sm[2] === "#" || sm[2] === "♯"? 1: sm[2] === "b" || sm[2] === "♭"? -1: 0;
+const octave = sm[3]? parseInt(sm[3], 10): 4;
+const rawBeats = sm[4]? parseFloat(sm[4]): 1;
+const conv = convertBeats(rawBeats, tripletGroup);
+const midi = (octave + 1) * 12 + (NATURAL_MIDI[letter]?? 0) + acc;
+notes.push({ midi, beats: conv.beats, isRest: false,...flags,...(conv.triplet? { triplet: true}: {})});
+if (closesTriplet) inTriplet = false;
+continue;
+}
+const m = token.match(TOKEN_RE);
+if (m) {
+const letter = (m[1]?? "C").toUpperCase();
+const acc = m[2] === "#" || m[2] === "♯"? 1: m[2] === "b" || m[2] === "♭"? -1: 0;
+const octave = m[3]? parseInt(m[3], 10): 4;
+const rawBeats = m[4]? parseFloat(m[4]): 1;
+const conv = convertBeats(rawBeats, tripletGroup);
+const midi = (octave + 1) * 12 + (NATURAL_MIDI[letter]?? 0) + acc;
+notes.push({ midi, beats: conv.beats, isRest: false,...flags,...(conv.triplet? { triplet: true}: {})});
+if (closesTriplet) inTriplet = false;
+continue;
+}
+if (closesTriplet) inTriplet = false;
+errors.push(rawToken);
+}
+return { notes, errors};
+}
+
+const METRONOME_SUBDIVISIONS = [
+{ value: 1, label: "♩ 4分", short: "4分", hint: "1拍に1つ"},
+{ value: 2, label: "♪ 8分", short: "8分", hint: "1拍を2つに分ける"},
+{ value: 3, label: "3連符", short: "3連符", hint: "1拍を3つに分ける（2拍で3連符×2＝6つ）"},
+{ value: 4, label: "♬ 16分", short: "16分", hint: "1拍を4つに分ける"},
+];
+const KEY_OPTIONS = [
+{ value: 0, label: "ハ長調（調号なし）"},
+{ value: 1, label: "ト長調（#1つ）"},
+{ value: 2, label: "ニ長調（#2つ）"},
+{ value: 3, label: "イ長調（#3つ）"},
+{ value: 4, label: "ホ長調（#4つ）"},
+{ value: -1, label: "ヘ長調（♭1つ）"},
+{ value: -2, label: "変ロ長調（♭2つ）"},
+{ value: -3, label: "変ホ長調（♭3つ）"},
+];
+const TIME_SIGS = [
+{ num: 4, den: 4, label: "4/4"},
+{ num: 3, den: 4, label: "3/4"},
+{ num: 2, den: 4, label: "2/4"},
+{ num: 6, den: 8, label: "6/8"},
+{ num: 2, den: 2, label: "2/2"},
+];
+function beatsPerMeasure(num, den) { return num * (4 / den);}
+
+function trimBeats(n) { return String(Math.round(n * 10000) / 10000);}
+function shareToken(note) {
+const beats = note.triplet? note.beats * 1.5: note.beats;
+const suffix = beats === 1? "": `:${trimBeats(beats)}`;
+let core;
+if (note.isRest || note.midi == null) core = `R${suffix}`;
+else {
+const name = SHARP_NAMES[note.midi % 12]?? "C";
+const octave = Math.floor(note.midi / 12) - 1;
+core = `${name}${octave}${suffix}`;
+}
+return `${note.phraseBreak? "|": ""}${note.slurStart? "(": ""}${core}${note.tieToNext? "~": ""}${note.slurEnd? ")": ""}`;
+}
+function notesToNotation(notes, perMeasure) {
+const lines = [];
+let line = [], cursor = 0, i = 0;
+const flush = () => { if (line.length > 0) lines.push(line.join(" ")); line = []; cursor = 0;};
+while (i < notes.length) {
+const note = notes[i];
+if (!note) break;
+if (note.triplet) {
+const run = [];
+while (i < notes.length && notes[i]?.triplet) { const n = notes[i]; if (!n) break; run.push(n); i++;}
+line.push("{",...run.map(shareToken), "}");
+cursor += run.reduce((s, n) => s + n.beats, 0);
+} else {
+line.push(shareToken(note));
+cursor += note.beats;
+i++;
+}
+if (cursor >= perMeasure - 0.001) flush();
+}
+flush();
+return lines.join("\n");
+}
+function buildShareText(header, notes) {
+const perMeasure = beatsPerMeasure(header.timeSigNum, header.timeSigDen);
+return [
+"",
+`タイトル: ${header.title}`,
+`テンポ: ${header.bpm}`,
+`拍子: ${header.timeSigNum}/${header.timeSigDen}`,
+`調号: ${header.keySig}`,
+"---",
+notesToNotation(notes, perMeasure),
+].join("\n");
+}
+function parseShareText(text) {
+const out = { notes: [], errors: []};
+const noteLines = [];
+for (const rawLine of text.split(/\r?\n/)) {
+const line = rawLine.trim();
+if (line === "" || line === "---" || line.startsWith("【")) continue;
+const title = line.match(/^タイトル[:：]\s*(.+)$/);
+if (title?.[1]) { out.title = title[1].trim(); continue;}
+const bpm = line.match(/^テンポ[:：]\s*(\d+)/);
+if (bpm?.[1]) { out.bpm = Math.min(180, Math.max(20, parseInt(bpm[1], 10))); continue;}
+const ts = line.match(/^拍子[:：]\s*(\d+)\s*\/\s*(\d+)/);
+if (ts?.[1] && ts[2]) {
+const num = parseInt(ts[1], 10), den = parseInt(ts[2], 10);
+if (TIME_SIGS.some((t) => t.num === num && t.den === den)) { out.timeSigNum = num; out.timeSigDen = den;}
+else out.errors.push(`拍子 ${num}/${den}（このアプリでは選べない拍子のため、今の拍子のままにしました）`);
+continue;
+}
+const ks = line.match(/^調号[:：]\s*(-?\d+)/);
+if (ks?.[1]) {
+const v = parseInt(ks[1], 10);
+if (KEY_OPTIONS.some((k) => k.value === v)) out.keySig = v;
+else out.errors.push(`調号 ${v}（このアプリでは選べない調号のため、今の調号のままにしました）`);
+continue;
+}
+noteLines.push(line);
+}
+const parsed = parseNotation(noteLines.join("\n"));
+out.notes = parsed.notes;
+out.errors = [...out.errors,...parsed.errors];
+return out;
+}
+
+/* 曲名の並び替え（本家サーバー comparePieceTitles の移植） */
+function normalizeTitleForSort(title) {
+return title
+.replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+.replace(/[\s　]+/g, " ")
+.trim();
+}
+function compareNameText(a, b) {
+const ka = normalizeTitleForSort(a), kb = normalizeTitleForSort(b);
+if (ka === kb) return 0;
+const chunksA = ka.split(/(\d+)/), chunksB = kb.split(/(\d+)/);
+const len = Math.max(chunksA.length, chunksB.length);
+for (let i = 0; i < len; i++) {
+const x = chunksA[i], y = chunksB[i];
+if (x === undefined) return -1;
+if (y === undefined) return 1;
+if (x === y) continue;
+const xNum = /^\d+$/.test(x), yNum = /^\d+$/.test(y);
+if (xNum && yNum) { const d = Number(x) - Number(y); if (d!== 0) return d; continue;}
+if (xNum) return -1;
+if (yNum) return 1;
+const c = x.localeCompare(y, "ja");
+if (c!== 0) return c;
+}
+return ka.length - kb.length;
+}
+function splitPieceTitle(title) {
+const t = normalizeTitleForSort(title);
+const marker = t.match(/[0-9０-９]+楽章|第[0-9０-９一二三四五六七八九十]+幕/);
+if (marker && marker.index!= null && marker.index > 0) {
+return { work: t.slice(0, marker.index).trim(), movement: marker[0], place: t.slice(marker.index + marker[0].length).trim()};
+}
+const ws = t.search(/[\s　]/);
+if (ws > 0) return { work: t.slice(0, ws).trim(), movement: "", place: t.slice(ws).trim()};
+return { work: t, movement: "", place: ""};
+}
+function groupPiecesByWork(list) {
+const groups = [];
+const byWork = new Map(), byMovement = new Map();
+for (const piece of list) {
+const { work, movement, place} = splitPieceTitle(piece.title);
+let g = byWork.get(work);
+if (!g) { g = { work, count: 0, movements: []}; byWork.set(work, g); groups.push(g);}
+const mKey = `${work}\u0000${movement}`;
+let m = byMovement.get(mKey);
+if (!m) { m = { movement, items: []}; byMovement.set(mKey, m); g.movements.push(m);}
+g.count += 1;
+m.items.push({ piece, place});
+}
+groups.sort((a, b) => compareNameText(a.work, b.work));
+for (const g of groups) {
+g.movements.sort((a, b) => compareNameText(a.movement, b.movement));
+for (const m of g.movements) {
+m.items.sort((a, b) => compareNameText(a.place, b.place) || compareNameText(a.piece.title, b.piece.title));
+}
+}
+return groups;
+}
+</script>
+<script>
+"use strict";
+/* ================= audio.ts の移植（再生エンジン） ================= */
+class PlayerEngine {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.timer = null;
+    this.events = [];
+    this.startTime = 0;
+    this.endTime = 0;
+    this.opts = null;
+    this.notes = [];
+    this.pass = 0;
+    this.startBeatOffset = 0;
+    this.playing = false;
+    this.metronomeOnlyPlaying = false;
+    this.metroOnlyTimer = null;
+    this.metroOnlyOpts = null;
+    this.metroOnlyNextTime = 0;
+    this.metroOnlyIndex = 0;
+    this.metroScheduled = new Set();
+  }
+  ensureCtx() {
+    if (!this.ctx) {
+      const AC = window.AudioContext ?? window.webkitAudioContext;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = 0.9;
+      this.master.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === "suspended") void this.ctx.resume();
+    return this.ctx;
+  }
+  preview(midi, seconds = 0.7) {
+    const ctx = this.ensureCtx();
+    if (!this.master) return;
+    this.tone(midiToFreq(midi), ctx.currentTime + 0.01, seconds, 0.5);
+  }
+  tone(freq, start, durSec, vol) {
+    const ctx = this.ctx, master = this.master;
+    if (!ctx || !master) return;
+    const osc = ctx.createOscillator();
+    osc.type = "sawtooth";
+    osc.frequency.value = freq;
+    const osc2 = ctx.createOscillator();
+    osc2.type = "triangle";
+    osc2.frequency.value = freq * 2;
+    const g2 = ctx.createGain();
+    g2.gain.value = 0.12;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 2600;
+    filter.Q.value = 0.4;
+    const gain = ctx.createGain();
+    const attack = Math.min(0.03, durSec * 0.2);
+    const release = Math.min(0.03, durSec * 0.15);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(vol, start + attack);
+    gain.gain.setValueAtTime(vol, Math.max(start + attack, start + durSec - release));
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + durSec);
+    // ビブラート：5.5Hz、±0.9%、鳴り始め0.35秒で立ち上がり
+    const lfo = ctx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 5.5;
+    const lfoGain = ctx.createGain();
+    lfoGain.gain.setValueAtTime(0, start);
+    if (durSec > 0.25) {
+      const vibStart = start + Math.min(0.18, durSec * 0.3);
+      lfoGain.gain.setValueAtTime(0, vibStart);
+      lfoGain.gain.linearRampToValueAtTime(freq * 0.009, vibStart + 0.35);
+    }
+    lfo.connect(lfoGain);
+    lfoGain.connect(osc.frequency);
+    osc.connect(filter);
+    osc2.connect(g2);
+    g2.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    osc.start(start);
+    osc2.start(start);
+    lfo.start(start);
+    const stopAt = start + durSec + 0.05;
+    osc.stop(stopAt);
+    osc2.stop(stopAt);
+    lfo.stop(stopAt);
+  }
+  click(start, accent) {
+    const ctx = this.ctx, master = this.master;
+    if (!ctx || !master) return;
+    const level = typeof accent === "boolean" ? (accent ? 2 : 1) : accent;
+    const osc = ctx.createOscillator();
+    osc.type = "square";
+    osc.frequency.value = level === 2 ? 1960 : level === 1 ? 1320 : 980;
+    const gain = ctx.createGain();
+    const vol = level === 2 ? 0.24 : level === 1 ? 0.16 : 0.09;
+    const dur = level === 0 ? 0.03 : 0.045;
+    gain.gain.setValueAtTime(vol, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain);
+    gain.connect(master);
+    osc.start(start);
+    osc.stop(start + dur + 0.015);
+  }
+  play(notes, opts) {
+    this.stopMetronomeOnlyInternal();
+    this.stopInternal(false);
+    const ctx = this.ensureCtx();
+    if (!this.master) return;
+    this.notes = notes;
+    this.opts = opts;
+    this.pass = 0;
+    this.startBeatOffset = notes
+      .slice(0, Math.max(0, Math.min(opts.fromIndex, notes.length)))
+      .reduce((s, n) => s + n.beats, 0);
+    this.playing = true;
+    this.buildPass(ctx.currentTime + 0.08);
+    this.timer = window.setInterval(() => this.tick(), 30);
+  }
+  startMetronomeOnly(opts) {
+    this.stopInternal(false);
+    this.stopMetronomeOnlyInternal();
+    const ctx = this.ensureCtx();
+    if (!this.master) return;
+    this.metroOnlyOpts = opts;
+    this.metroOnlyIndex = 0;
+    this.metroOnlyNextTime = ctx.currentTime + 0.08;
+    this.metronomeOnlyPlaying = true;
+    this.metroOnlyTimer = window.setInterval(() => this.tickMetronomeOnly(), 30);
+    this.tickMetronomeOnly();
+  }
+  stopMetronomeOnly() { this.stopMetronomeOnlyInternal(); }
+  stopMetronomeOnlyInternal() {
+    if (this.metroOnlyTimer != null) { window.clearInterval(this.metroOnlyTimer); this.metroOnlyTimer = null; }
+    this.metronomeOnlyPlaying = false;
+    this.metroOnlyOpts = null;
+  }
+  tickMetronomeOnly() {
+    const ctx = this.ctx, opts = this.metroOnlyOpts;
+    if (!ctx || !opts || !this.metronomeOnlyPlaying) return;
+    const secPerBeat = 60 / opts.bpm;
+    const subdivision = opts.subdivision;
+    const interval = secPerBeat / subdivision;
+    const lookahead = 0.18;
+    const now = ctx.currentTime;
+    while (this.metroOnlyNextTime < now + lookahead) {
+      const idx = this.metroOnlyIndex;
+      const t = this.metroOnlyNextTime;
+      const isBeatStart = idx % subdivision === 0;
+      const beatIndex = Math.floor(idx / subdivision);
+      const measureLen = Math.max(1, Math.round(opts.beatsPerMeasure));
+      const isMeasureStart = isBeatStart && beatIndex % measureLen === 0;
+      const level = isMeasureStart ? 2 : isBeatStart ? 1 : 0;
+      if (t >= now - 0.05) this.click(t, level);
+      if (isBeatStart && opts.onBeat) {
+        const beatInMeasure = beatIndex % measureLen;
+        const delay = Math.max(0, (t - now) * 1000);
+        window.setTimeout(() => opts.onBeat?.(beatInMeasure), delay);
+      }
+      this.metroOnlyNextTime += interval;
+      this.metroOnlyIndex += 1;
+    }
+  }
+  updateMetronomeOnly(opts) {
+    if (!this.metronomeOnlyPlaying || !this.metroOnlyOpts) return;
+    this.metroOnlyOpts = { ...this.metroOnlyOpts, ...opts };
+  }
+  buildPass(fromTime) {
+    const opts = this.opts;
+    if (!opts) return;
+    const secPerBeat = 60 / opts.bpm;
+    const events = [];
+    let cursor = 0;
+    for (let b = 0; b < opts.countInBeats; b++) {
+      events.push({ time: fromTime + cursor * secPerBeat, index: -1, midi: null, isRest: true, durSec: 0, beatPos: -opts.countInBeats + b, fired: false });
+      cursor += 1;
+    }
+    const isContinuation = (j) => {
+      if (j <= 0) return false;
+      const prev = this.notes[j - 1];
+      const cur = this.notes[j];
+      return !!prev?.tieToNext && !prev.isRest && !cur?.isRest && prev.midi != null && cur != null && cur.midi === prev.midi;
+    };
+    let beatPos = this.startBeatOffset;
+    const lastIndex = Math.min(opts.toIndex ?? this.notes.length - 1, this.notes.length - 1);
+    for (let i = opts.fromIndex; i <= lastIndex; i++) {
+      const note = this.notes[i];
+      if (!note) continue;
+      if (i > opts.fromIndex && isContinuation(i)) { cursor += note.beats; beatPos += note.beats; continue; }
+      let totalBeats = note.beats;
+      for (let j = i + 1; j <= lastIndex && isContinuation(j); j++) totalBeats += this.notes[j]?.beats ?? 0;
+      events.push({
+        time: fromTime + cursor * secPerBeat,
+        index: i,
+        midi: note.midi,
+        isRest: note.isRest,
+        durSec: Math.max(0.05, totalBeats * secPerBeat - 0.005),
+        beatPos,
+        fired: false,
+      });
+      cursor += note.beats;
+      beatPos += note.beats;
+    }
+    this.events = events;
+    this.startTime = fromTime;
+    this.endTime = fromTime + cursor * secPerBeat;
+  }
+  tick() {
+    const ctx = this.ctx, opts = this.opts;
+    if (!ctx || !opts) return;
+    const now = ctx.currentTime;
+    const lookahead = 0.15;
+    const secPerBeat = 60 / opts.bpm;
+    for (const ev of this.events) {
+      if (ev.fired || ev.time > now + lookahead) continue;
+      ev.fired = true;
+      if (ev.index === -1) {
+        const beatsLeft = Math.round(-ev.beatPos);
+        const delay = Math.max(0, (ev.time - now) * 1000);
+        window.setTimeout(() => opts.onCountIn(beatsLeft), delay);
+      } else {
+        if (!ev.isRest && ev.midi != null) this.tone(midiToFreq(ev.midi), ev.time, ev.durSec, 0.5);
+        const idx = ev.index;
+        const delay = Math.max(0, (ev.time - now) * 1000);
+        window.setTimeout(() => opts.onNoteStart(idx), delay);
+      }
+    }
+    this.scheduleMetronome(now, lookahead, secPerBeat);
+    if (now > this.endTime + 0.05) {
+      if (opts.loop) { this.pass += 1; this.buildPass(this.endTime + 0.12); }
+      else { const onEnd = opts.onEnd; this.stopInternal(false); onEnd(); }
+    }
+  }
+  scheduleMetronome(now, lookahead, secPerBeat) {
+    const opts = this.opts;
+    if (!opts) return;
+    const subdivision = opts.metronomeSubdivision ?? 1;
+    const interval = secPerBeat / subdivision;
+    const pieceStart = this.startTime + opts.countInBeats * secPerBeat;
+    const measureLen = Math.max(1, Math.round(opts.beatsPerMeasure));
+    const firstIdx = Math.max(0, Math.floor((now - this.startTime) / interval) - 1);
+    const count = Math.ceil(lookahead / interval) + subdivision * 2 + 2;
+    for (let k = 0; k < count; k++) {
+      const idx = firstIdx + k;
+      const t = this.startTime + idx * interval;
+      if (t < now - 0.05 || t > now + lookahead || t >= this.endTime) continue;
+      const isCountIn = t < pieceStart - 0.001;
+      if (!isCountIn && !opts.metronome) continue;
+      const key = `${this.pass}:${idx}:${subdivision}:${Math.round(this.startTime * 1000)}`;
+      if (this.metroScheduled.has(key)) continue;
+      this.metroScheduled.add(key);
+      const isBeatStart = idx % subdivision === 0;
+      const beatIndexFromPassStart = Math.floor(idx / subdivision);
+      const beatIndexInPiece = beatIndexFromPassStart - opts.countInBeats;
+      const offsetRounded = Math.round(this.startBeatOffset);
+      const accentBeatIndex = Math.abs(this.startBeatOffset - offsetRounded) < 0.001 ? beatIndexInPiece + offsetRounded : beatIndexInPiece;
+      let level;
+      if (!isBeatStart) level = 0;
+      else if (isCountIn) level = 2;
+      else level = accentBeatIndex % measureLen === 0 ? 2 : 1;
+      this.click(t, level);
+    }
+    if (this.metroScheduled.size > 500) {
+      const keep = [...this.metroScheduled].slice(-200);
+      this.metroScheduled = new Set(keep);
+    }
+  }
+  stop() { this.stopMetronomeOnlyInternal(); this.stopInternal(true); }
+  stopInternal(notify) {
+    if (this.timer != null) { window.clearInterval(this.timer); this.timer = null; }
+    this.playing = false;
+    this.events = [];
+    this.metroScheduled.clear();
+    if (notify && this.opts) this.opts.onEnd();
+    this.opts = null;
+    if (this.ctx && this.master) {
+      const now = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setValueAtTime(0.0001, now);
+      this.master.gain.setValueAtTime(0.9, now + 0.08);
+    }
+  }
+}
+const player = new PlayerEngine();
+</script>
+<script>
+"use strict";
+/* ================= Staff.tsx の移植（五線譜SVG） ================= */
+function groupMeasures(notes, perMeasure) {
+  const measures = [];
+  let current = { startIndex: 0, notes: [], beats: 0 };
+  notes.forEach((note, index) => {
+    if (current.notes.length > 0 && current.beats + note.beats > perMeasure + 0.001) {
+      measures.push(current);
+      current = { startIndex: index, notes: [], beats: 0 };
+    }
+    current.notes.push({ note, index });
+    current.beats += note.beats;
+  });
+  if (current.notes.length > 0) measures.push(current);
+  return measures;
+}
+function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
+  const measures = groupMeasures(notes, perMeasure);
+  for (let mi = 0; mi < measures.length; mi++) {
+    const m = measures[mi];
+    if (m && noteIndex >= m.startIndex && noteIndex < m.startIndex + m.notes.length) {
+      return Math.floor(mi / measuresPerRow);
+    }
+  }
+  return 0;
+}
+
+const SW = 960;
+const S_LINE_GAP = 11, S_STAFF_TOP = 118, S_ROW_H = 204;
+const S_LINE_GAP_C = 9, S_STAFF_TOP_C = 84, S_ROW_H_C = 156;
+function stepToY(step, rowTop, compact) {
+  const topLineStep = BOTTOM_LINE_STEP + 8;
+  const top = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
+  const stepH = (compact ? S_LINE_GAP_C : S_LINE_GAP) / 2;
+  return rowTop + top + (topLineStep - step) * stepH;
+}
+const SHARP_STEPS = [38, 35, 39, 36, 33, 37, 34];
+const FLAT_STEPS = [34, 37, 33, 36, 32, 35, 31];
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function trimNum(n) { return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100); }
+
+function flagPathSvg(x, y, up, count) {
+  let out = "";
+  for (let i = 0; i < count; i++) {
+    const yy = up ? y + i * 9 : y - i * 9;
+    const d = up
+      ? `M ${x} ${yy} C ${x + 11} ${yy + 3}, ${x + 12} ${yy + 9}, ${x + 10} ${yy + 16} C ${x + 7} ${yy + 10}, ${x + 4} ${yy + 8}, ${x} ${yy + 9} Z`
+      : `M ${x} ${yy} C ${x - 11} ${yy - 3}, ${x - 12} ${yy - 9}, ${x - 10} ${yy - 16} C ${x - 7} ${yy - 10}, ${x - 4} ${yy - 8}, ${x} ${yy - 9} Z`;
+    out += `<path d="${d}" fill="currentColor"/>`;
+  }
+  return out;
+}
+
+function restGlyphSvg(beats, x, rowTop, compact) {
+  const midY = stepToY(34, rowTop, compact);
+  const stepH = (compact ? S_LINE_GAP_C : S_LINE_GAP) / 2;
+  const dots = dotCount(beats);
+  const dotY = midY - stepH / 1.4;
+  const renderDots = (baseX) => {
+    let out = "";
+    for (let i = 0; i < dots; i++) out += `<circle cx="${baseX + i * 7}" cy="${dotY}" r="2.3" fill="currentColor"/>`;
+    return out;
+  };
+  if (beats >= 4) {
+    const y = stepToY(36, rowTop, compact);
+    return `<rect x="${x - 6.5}" y="${y}" width="13" height="5" fill="currentColor"/>`;
+  }
+  if (beats >= 2) {
+    const y = stepToY(34, rowTop, compact);
+    return `<g><rect x="${x - 6.5}" y="${y - 5}" width="13" height="5" fill="currentColor"/>${renderDots(x + 12.5)}</g>`;
+  }
+  const flags = flagCount(beats);
+  const glyph = flags === 0 ? "𝄽" : flags === 1 ? "𝄾" : flags === 2 ? "𝄿" : "𝅀";
+  return `<g><text x="${x}" y="${midY + 8}" text-anchor="middle" font-size="30" class="font-music" fill="currentColor">${glyph}</text>${renderDots(x + 11)}</g>`;
+}
+
+function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
+  const st = staffStep(midi, keySig);
+  const step = st.step, accidental = st.accidental;
+  const y = stepToY(step, rowTop, compact);
+  const stemUp = step < 34;
+  const written = triplet ? beats * 1.5 : beats;
+  const hollow = written >= 2;
+  const isWhole = written >= 4;
+  const dots = dotCount(written);
+  const flags = flagCount(written);
+  const stemLen = compact ? 32 : 40;
+  const stepHUsed = (compact ? S_LINE_GAP_C : S_LINE_GAP) / 2;
+  const stemX = stemUp ? x + 6 : x - 6;
+  const stemY2 = stemUp ? y - stemLen : y + stemLen;
+  let out = "<g>";
+  const ledgers = [];
+  if (step <= 28) for (let s = 28; s >= step; s -= 2) ledgers.push(s);
+  if (step >= 40) for (let s = 40; s <= step; s += 2) ledgers.push(s);
+  for (const s of ledgers) {
+    const ly = stepToY(s, rowTop, compact);
+    out += `<line x1="${x - 11}" x2="${x + 11}" y1="${ly}" y2="${ly}" stroke="currentColor" stroke-width="1.3"/>`;
+  }
+  if (accidental !== 0) {
+    out += `<text x="${x - 12}" y="${y + 6}" text-anchor="middle" font-size="17" class="font-music" fill="currentColor">${accidental === 2 ? "♮" : accidental > 0 ? "♯" : "♭"}</text>`;
+  }
+  if (!isWhole) out += `<line x1="${stemX}" x2="${stemX}" y1="${y}" y2="${stemY2}" stroke="currentColor" stroke-width="1.6"/>`;
+  if (flags > 0) out += flagPathSvg(stemX, stemY2, stemUp, flags);
+  out += `<ellipse cx="${x}" cy="${y}" rx="${isWhole ? 8 : 6.6}" ry="4.7" transform="rotate(-16 ${x} ${y})" fill="${hollow ? "#fdfaf2" : "currentColor"}" stroke="currentColor" stroke-width="${hollow ? 1.7 : 0}"/>`;
+  for (let i = 0; i < dots; i++) {
+    out += `<circle cx="${x + 12.5 + i * 7}" cy="${step % 2 === 0 ? y - stepHUsed / 1.4 : y}" r="2.3" fill="currentColor"/>`;
+  }
+  out += "</g>";
+  return out;
+}
+
+/* 五線譜全体のSVG文字列を組み立てる（本家 Staff コンポーネントの移植） */
+function buildStaffSvg(o) {
+  const notes = o.notes, keySig = o.keySig, perMeasure = o.beatsPerMeasure;
+  const compact = !!o.compact;
+  const measuresPerRow = o.measuresPerRow || 3;
+  const ROW_H_USED = compact ? S_ROW_H_C : S_ROW_H;
+  const STAFF_TOP_USED = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
+  const LINE_GAP_USED = compact ? S_LINE_GAP_C : S_LINE_GAP;
+  const measures = groupMeasures(notes, perMeasure);
+  const rows = [];
+  for (let i = 0; i < measures.length; i += measuresPerRow) rows.push(measures.slice(i, i + measuresPerRow));
+  if (rows.length === 0) rows.push([]);
+
+  const slurSpans = [];
+  {
+    let open = null;
+    notes.forEach((n, i) => {
+      if (n.slurStart && open == null) open = i;
+      if (n.slurEnd && open != null) { slurSpans.push({ start: open, end: i }); open = null; }
+    });
+    if (open != null && notes.length > 0) slurSpans.push({ start: open, end: notes.length - 1 });
+  }
+  const keyCount = Math.abs(keySig);
+  const keyWidth = keyCount * 12;
+
+  let svg = `<svg viewBox="0 0 ${SW} ${rows.length * ROW_H_USED + 8}" style="width:100%;display:block;color:#211812" role="img" aria-label="楽譜">`;
+  rows.forEach((rowMeasures, rowIdx) => {
+    const rowTop = rowIdx * ROW_H_USED;
+    const isFirstRow = rowIdx === 0;
+    const clefX = 10, keyX = 52;
+    const timeSigX = keyX + keyWidth + 6;
+    const notesStartX = isFirstRow ? timeSigX + 30 : keyX + keyWidth + 14;
+    const available = SW - notesStartX - 14;
+    const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + 20 + n.note.beats * 30, 0) + 14);
+    const rawTotal = rawWidths.reduce((a, b) => a + b, 0) || 1;
+    const scale = Math.min(1.5, available / rawTotal);
+    const widths = rawWidths.map((w) => w * scale);
+    let measureX = notesStartX;
+    const measureLayouts = rowMeasures.map((m, mi) => {
+      const w = widths[mi] ?? 100;
+      const layout = { measure: m, x: measureX, width: w };
+      measureX += w;
+      return layout;
+    });
+    const lastX = measureX;
+    const pos = new Map();
+    // レイアウトを先に計算（タイ/スラー描画のため）
+    const laidMeasures = measureLayouts.map(({ measure, x: mx, width: mw }) => {
+      let cx = mx + 12;
+      const noteLefts = [];
+      const noteXs = measure.notes.map(({ note }) => {
+        const w = (20 + note.beats * 30) * scale;
+        noteLefts.push(cx);
+        const center = cx + w / 2;
+        cx += w;
+        return center;
+      });
+      measure.notes.forEach(({ note, index }, ni) => {
+        if (!note.isRest && note.midi != null) {
+          const st = staffStep(note.midi, keySig);
+          pos.set(index, { x: noteXs[ni], y: stepToY(st.step, rowTop, compact), step: st.step, stemUp: st.step < 34 });
+        }
+      });
+      return { measure, mx, mw, noteLefts, noteXs };
+    });
+
+    svg += `<g data-row="${rowIdx}">`;
+    for (let li = 0; li < 5; li++) {
+      const y = rowTop + STAFF_TOP_USED + li * LINE_GAP_USED;
+      svg += `<line x1="6" x2="${SW - 6}" y1="${y}" y2="${y}" stroke="currentColor" stroke-width="1" opacity="0.75"/>`;
+    }
+    svg += `<text x="${clefX}" y="${rowTop + STAFF_TOP_USED + (compact ? 32 : 40)}" font-size="${compact ? 50 : 62}" class="font-music" fill="currentColor">𝄞</text>`;
+    for (let i = 0; i < keyCount; i++) {
+      const step = (keySig > 0 ? SHARP_STEPS[i] : FLAT_STEPS[i]) ?? 34;
+      svg += `<text x="${keyX + i * 12}" y="${stepToY(step, rowTop, compact) + 6}" font-size="${compact ? 16 : 19}" class="font-music" fill="currentColor">${keySig > 0 ? "♯" : "♭"}</text>`;
+    }
+    if (isFirstRow) {
+      svg += `<g class="font-score" fill="currentColor" font-weight="700">`
+        + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 16 : 20)}" font-size="${compact ? 18 : 21}" text-anchor="middle">${o.timeSigNum}</text>`
+        + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 34 : 42)}" font-size="${compact ? 18 : 21}" text-anchor="middle">${o.timeSigDen}</text></g>`;
+    }
+    const staffBottom = rowTop + STAFF_TOP_USED + (compact ? 36 : 44);
+    svg += `<line x1="${lastX + 2}" x2="${lastX + 2}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.4"/>`;
+    svg += `<line x1="${lastX + 6}" x2="${lastX + 6}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="3.4"/>`;
+
+    laidMeasures.forEach(({ measure, mx, mw, noteLefts, noteXs }, mi) => {
+      svg += "<g>";
+      if (mi > 0) svg += `<line x1="${mx}" x2="${mx}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.2" opacity="0.8"/>`;
+      // 三連符の「3」
+      const tripletLabels = [];
+      {
+        let run = [];
+        const flushRun = () => {
+          for (let s = 0; s < run.length; s += 3) {
+            const group = run.slice(s, s + 3);
+            const firstNi = group[0], lastNi = group[group.length - 1];
+            if (firstNi == null || lastNi == null) continue;
+            const x1 = noteXs[firstNi] ?? mx + 20;
+            const x2 = noteXs[lastNi] ?? x1;
+            let top = stepToY(38, rowTop, compact) - 12;
+            for (const ni of group) {
+              const entry = measure.notes[ni];
+              if (!entry || entry.note.isRest || entry.note.midi == null) continue;
+              const st = staffStep(entry.note.midi, keySig);
+              const ny = stepToY(st.step, rowTop, compact);
+              top = Math.min(top, st.step < 34 ? ny - (compact ? 34 : 44) : ny - 8);
+            }
+            tripletLabels.push({ x: (x1 + x2) / 2, y: Math.max(top - 2, rowTop + 13) });
+          }
+          run = [];
+        };
+        measure.notes.forEach(({ note }, ni) => { if (note.triplet) run.push(ni); else flushRun(); });
+        flushRun();
+      }
+      measure.notes.forEach(({ note, index }, ni) => {
+        const x = noteXs[ni] ?? mx + 20;
+        const isPlaying = o.playingIndex === index;
+        const isSelected = o.selectedIndex === index;
+        const inRange = o.rangeStart != null && o.rangeEnd != null && index >= o.rangeStart && index <= o.rangeEnd;
+        const color = isPlaying ? "#d97706" : isSelected ? "#9a3412" : "currentColor";
+        const slotLeft = noteLefts[ni] ?? mx + 12;
+        const dividerX = ni === 0 ? mx + 4 : slotLeft + 1;
+        svg += `<g color="${color}" onclick="A.selectNote(${index})" style="cursor:pointer">`;
+        svg += `<rect x="${x - 16}" y="${rowTop + 6}" width="32" height="${ROW_H_USED - 12}" fill="transparent"/>`;
+        if (note.phraseBreak) {
+          svg += `<line x1="${dividerX}" x2="${dividerX}" y1="${rowTop + STAFF_TOP_USED - 10}" y2="${staffBottom + 10}" stroke="#dc2626" stroke-width="5" stroke-dasharray="15 10" stroke-linecap="round"/>`;
+        }
+        if (isPlaying || isSelected) {
+          svg += `<rect x="${x - 15}" y="${rowTop + STAFF_TOP_USED - (compact ? 44 : 58)}" width="30" height="${compact ? 100 : 128}" rx="8" fill="${isPlaying ? "#d97706" : "#9a3412"}" opacity="0.13"/>`;
+        }
+        if (inRange && !isSelected && !isPlaying) {
+          svg += `<rect x="${x - 15}" y="${rowTop + STAFF_TOP_USED - (compact ? 44 : 58)}" width="30" height="${compact ? 100 : 128}" rx="8" fill="#b45309" opacity="0.22"/>`;
+        }
+        if (note.isRest || note.midi == null) svg += restGlyphSvg(writtenBeatsOf(note), x, rowTop, compact);
+        else svg += noteGlyphSvg(note.midi, note.beats, !!note.triplet, x, rowTop, keySig, compact);
+        svg += `<text x="${x}" y="${rowTop + STAFF_TOP_USED + (compact ? 52 : 66)}" text-anchor="middle" font-size="${compact ? 10.5 : 11.5}" fill="${isPlaying || isSelected ? color : inRange ? "#b45309" : "#8a7a63"}" font-weight="${isPlaying || isSelected || inRange ? 700 : 400}">${note.isRest || note.midi == null ? "休" : esc(solfege(note.midi, keySig))}</text>`;
+        svg += "</g>";
+      });
+      for (const t of tripletLabels) {
+        svg += `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-size="14" font-style="italic" font-weight="700" class="font-score" fill="#9a3412">3</text>`;
+      }
+      if (measure.beats < perMeasure - 0.001) {
+        svg += `<text x="${mx + mw - 6}" y="${rowTop + STAFF_TOP_USED - (compact ? 40 : 52)}" text-anchor="end" font-size="10.5" fill="#b09a7d">あと${trimNum(perMeasure - measure.beats)}拍</text>`;
+      }
+      svg += "</g>";
+    });
+
+    // タイとスラー
+    const tiePath = (x1, x2, y, stemUp) => {
+      const yOff = stemUp ? y + 8 : y - 7.5;
+      const cy = stemUp ? y + 15 : Math.max(y - 13.5, rowTop + 1);
+      return `M ${x1} ${yOff} Q ${(x1 + x2) / 2} ${cy} ${x2} ${yOff}`;
+    };
+    svg += `<g fill="none" stroke="currentColor" stroke-linecap="round">`;
+    notes.forEach((n, i) => {
+      if (!n.tieToNext || n.isRest || n.midi == null) return;
+      const next = notes[i + 1];
+      if (!next || next.isRest || next.midi !== n.midi) return;
+      const p1 = pos.get(i), p2 = pos.get(i + 1);
+      if (p1 && p2) svg += `<path d="${tiePath(p1.x + 8, p2.x - 8, p1.y, p1.stemUp)}" stroke-width="1.4"/>`;
+      else if (p1) svg += `<path d="${tiePath(p1.x + 8, Math.min(SW - 16, p1.x + 46), p1.y, p1.stemUp)}" stroke-width="1.4"/>`;
+      else if (p2) svg += `<path d="${tiePath(Math.max(10, p2.x - 46), p2.x - 8, p2.y, p2.stemUp)}" stroke-width="1.4"/>`;
+    });
+    slurSpans.forEach((span) => {
+      const present = [];
+      for (let i = span.start; i <= span.end; i++) { const p = pos.get(i); if (p) present.push(p); }
+      const first = present[0], last = present[present.length - 1];
+      if (!first || !last) return;
+      const x1 = pos.has(span.start) ? first.x - 2 : notesStartX;
+      const x2 = pos.has(span.end) ? last.x + 2 : lastX;
+      if (x2 - x1 < 12) return;
+      const topY = Math.min(...present.map((p) => (p.stemUp ? p.y - 42 : p.y - 16)));
+      const ey = Math.max(topY - 8, rowTop + 12);
+      const cy = Math.max(topY - 26, rowTop + 2);
+      svg += `<path d="M ${x1} ${ey} Q ${(x1 + x2) / 2} ${cy} ${x2} ${ey}" stroke-width="1.6"/>`;
+    });
+    svg += "</g></g>";
+  });
+  svg += "</svg>";
+  return svg;
+}
+</script>
+<script>
+"use strict";
+/* ================= アプリ本体（App.tsx の移植） =================
+   本家との唯一の違い：保存先がサーバーではなく localStorage。
+   曲の保存・自動保存・下書き復元・写真の保持はすべて端末内で行う。 */
+const VIOLIN_MIN = 55; // G3
+const VIOLIN_MAX = 112; // E8
+const TEMPO_MIN = 20;
+const TEMPO_MAX = 180;
+const MAX_NOTES = 500;
+const DURATION_BREAK_BEFORE = new Set([1, 0.5, 0.25, 0.125]);
+const REST_OPTIONS = [
+  { beats: 0.5, label: "8分休符", glyph: "𝄾" },
+  { beats: 1, label: "4分休符", glyph: "𝄽" },
+  { beats: 2, label: "2分休符", glyph: "𝄼" },
+  { beats: 4, label: "全休符", glyph: "𝄻" },
+  { beats: 0.25, label: "16分休符", glyph: "𝄿" },
+  { beats: 0.125, label: "32分休符", glyph: "𝅀" },
+];
+
+/* ---- localStorage ストア ---- */
+const LS_PIECES = "vfplayer.github.songs.v1";
+const LS_DRAFT = "vfplayer.github.draft.v1";
+const LS_ROTATED = "vfplayer.github.rotated.v1";
+function lsGet(key) { try { const v = window.localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } }
+function lsSet(key, value) { try { window.localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
+
+function loadPiecesStore() {
+  const raw = lsGet(LS_PIECES);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((p) => p && typeof p.id === "number" && Array.isArray(p.notes));
+}
+let piecesStore = loadPiecesStore();
+let pieceSeq = piecesStore.reduce((m, p) => Math.max(m, p.id), 0);
+function persistPieces() { return lsSet(LS_PIECES, piecesStore); }
+function sortedPieces() { return [...piecesStore].sort((a, b) => compareNameText(a.title, b.title)); }
+
+/* ---- 下書き（本家の EditorDraft と同じ形＋未保存の写真） ---- */
+function loadDraft() {
+  const p = lsGet(LS_DRAFT);
+  if (!p || !Array.isArray(p.notes)) return null;
+  return {
+    title: typeof p.title === "string" ? p.title : "",
+    bpm: typeof p.bpm === "number" ? p.bpm : 90,
+    tsNum: typeof p.tsNum === "number" ? p.tsNum : 4,
+    tsDen: typeof p.tsDen === "number" ? p.tsDen : 4,
+    keySig: typeof p.keySig === "number" ? p.keySig : 0,
+    notes: p.notes,
+    pieceId: typeof p.pieceId === "number" ? p.pieceId : null,
+    savedSnapshot: typeof p.savedSnapshot === "string" ? p.savedSnapshot : "",
+    pendingImages: Array.isArray(p.pendingImages) ? p.pendingImages : [],
+  };
+}
+const draft0 = loadDraft();
+
+/* ---- 状態 ---- */
+const S = {
+  rotated: (() => { try { return window.localStorage.getItem(LS_ROTATED) === "1"; } catch { return false; } })(),
+  viewport: { w: window.innerWidth, h: window.innerHeight },
+  autoWide: window.matchMedia("(min-width: 768px)").matches,
+  title: draft0?.title ?? "",
+  bpm: draft0?.bpm ?? 90,
+  bpmText: null,
+  tsNum: draft0?.tsNum ?? 4,
+  tsDen: draft0?.tsDen ?? 4,
+  keySig: draft0?.keySig ?? 0,
+  notes: draft0?.notes ?? [],
+  pieceId: draft0?.pieceId ?? null,
+  selected: null,
+  rangeEnd: null,
+  pickingRangeEnd: false,
+  closedSecs: {},
+  selDuration: 1,
+  selTriplet: false,
+  inputMode: "insertAfter",
+  libraryOpen: false,
+  closedGroups: new Set(),
+  closedMovements: new Set(),
+  showShare: false,
+  shareImportText: "",
+  shareMsg: null,
+  notice: null,
+  confirmReq: null,
+  pieceImages: [],
+  pendingImages: draft0?.pendingImages ?? [],
+  imageIndex: 0,
+  imageExpanded: false,
+  imageMsg: null,
+  imageSaving: false,
+  isPlaying: false,
+  playbackFrom: 0,
+  playingIndex: null,
+  countInLeft: null,
+  loop: false,
+  metronome: true,
+  countIn: true,
+  metroSubdivision: 1,
+  isMetroOnly: false,
+  metroBeat: null,
+  dockFolded: false,
+  saveError: null,
+  savePending: false,
+  pendingDeleteId: null,
+};
+let savedSnapshot = draft0?.savedSnapshot ?? "";
+const undoStack = [];
+let noticeTimer = null;
+let pendingDeletePiece = null;
+let pendingDeleteTimer = null;
+let autosaveTimer = null;
+
+/* 下書き復元時：開いていた曲の写真を取り戻す */
+if (S.pieceId != null) {
+  const p = piecesStore.find((x) => x.id === S.pieceId);
+  if (p) S.pieceImages = p.images ?? [];
+}
+
+const $ = (id) => document.getElementById(id);
+const perMeasure = () => beatsPerMeasure(S.tsNum, S.tsDen);
+const effectiveTitle = () => S.title.trim() || "無題";
+const isWide = () => S.rotated || S.autoWide;
+const isDense = () => S.rotated;
+const measuresPerRow = () => (S.rotated ? 5 : isWide() ? 4 : 3);
+function currentRange() {
+  if (S.selected == null || S.rangeEnd == null) return null;
+  if (S.selected < 0 || S.selected >= S.notes.length || S.rangeEnd < 0 || S.rangeEnd >= S.notes.length || S.rangeEnd === S.selected) return null;
+  return { lo: Math.min(S.selected, S.rangeEnd), hi: Math.max(S.selected, S.rangeEnd) };
+}
+function selectedNote() {
+  return S.selected != null && S.selected >= 0 && S.selected < S.notes.length ? S.notes[S.selected] : undefined;
+}
+function snapshotNow() {
+  return JSON.stringify({ title: effectiveTitle(), bpm: S.bpm, timeSigNum: S.tsNum, timeSigDen: S.tsDen, keySig: S.keySig, notes: S.notes });
+}
+function wouldLoseWork() { return S.notes.length > 0 && (S.pieceId == null || S.saveError != null); }
+
+/* ---- 下書きの永続化（編集のたび） ---- */
+function persistDraft() {
+  lsSet(LS_DRAFT, {
+    title: S.title, bpm: S.bpm, tsNum: S.tsNum, tsDen: S.tsDen, keySig: S.keySig,
+    notes: S.notes, pieceId: S.pieceId, savedSnapshot, pendingImages: S.pendingImages,
+  });
+}
+
+/* ---- 保存（localStorage 版 createPiece / updatePiece） ---- */
+function saveAsNew() {
+  const piece = {
+    id: ++pieceSeq,
+    title: effectiveTitle(),
+    bpm: S.bpm,
+    timeSigNum: S.tsNum,
+    timeSigDen: S.tsDen,
+    keySig: S.keySig,
+    notes: S.notes,
+    images: S.pendingImages.map((p) => ({ url: p.previewUrl, mimeType: p.mimeType })),
+    updatedAt: new Date().toISOString(),
+  };
+  piecesStore = [...piecesStore, piece];
+  if (!persistPieces()) {
+    piecesStore = piecesStore.filter((p) => p.id !== piece.id);
+    S.saveError = "保存に失敗しました。この端末のブラウザの保存容量がいっぱいの可能性があります。";
+    renderHead();
+    return;
+  }
+  S.saveError = null;
+  S.pieceId = piece.id;
+  S.pieceImages = piece.images;
+  S.pendingImages = [];
+  S.imageIndex = 0;
+  savedSnapshot = snapshotNow();
+  persistDraft();
+  renderAll();
+}
+function saveUpdate() {
+  if (S.pieceId == null) return;
+  const idx = piecesStore.findIndex((p) => p.id === S.pieceId);
+  if (idx < 0) return;
+  const prev = piecesStore[idx];
+  const next = { ...prev, title: effectiveTitle(), bpm: S.bpm, timeSigNum: S.tsNum, timeSigDen: S.tsDen, keySig: S.keySig, notes: S.notes, updatedAt: new Date().toISOString() };
+  piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? next : p));
+  if (!persistPieces()) {
+    piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? prev : p));
+    S.saveError = "自動保存に失敗しました。";
+    S.savePending = false;
+    renderHead();
+    return;
+  }
+  S.saveError = null;
+  S.savePending = false;
+  savedSnapshot = snapshotNow();
+  persistDraft();
+  renderHead();
+}
+function scheduleAutosave() {
+  if (S.pieceId == null) return;
+  if (snapshotNow() === savedSnapshot) return;
+  S.savePending = true;
+  renderHead();
+  if (autosaveTimer != null) window.clearTimeout(autosaveTimer);
+  autosaveTimer = window.setTimeout(() => { autosaveTimer = null; saveUpdate(); }, 1200);
+}
+function retrySave() {
+  if (S.pieceId != null) { S.savePending = true; renderHead(); saveUpdate(); }
+  else saveAsNew();
+}
+/** 編集が起きたときの共通後処理：下書き保存＋自動保存予約 */
+function afterEdit() {
+  persistDraft();
+  scheduleAutosave();
+}
+
+/* ---- 通知（元に戻す付き） ---- */
+function showNotice(text, opts = {}) {
+  if (noticeTimer != null) window.clearTimeout(noticeTimer);
+  const id = Date.now() + Math.random();
+  S.notice = { id, text, undoLabel: opts.undoLabel, onUndo: opts.onUndo };
+  noticeTimer = window.setTimeout(() => {
+    if (S.notice && S.notice.id === id) { S.notice = null; renderNotice(); }
+  }, opts.duration ?? 6000);
+  renderNotice();
+}
+function dismissNotice() {
+  if (noticeTimer != null) { window.clearTimeout(noticeTimer); noticeTimer = null; }
+  S.notice = null;
+  renderNotice();
+}
+function renderNotice() {
+  const el = $("notice");
+  if (!S.notice) { el.style.display = "none"; el.innerHTML = ""; return; }
+  const dock = $("dock");
+  el.style.display = "flex";
+  el.style.bottom = (S.libraryOpen ? 16 : (dock ? dock.offsetHeight : 0) + 10) + "px";
+  el.innerHTML = `<div class="bar"><span>${esc(S.notice.text)}</span>`
+    + (S.notice.onUndo ? `<button type="button" class="undo" onclick="A.noticeUndo()">${esc(S.notice.undoLabel ?? "元に戻す")}</button>` : "")
+    + `<button type="button" class="close" onclick="A.dismissNotice()" aria-label="通知を閉じる">✕</button></div>`;
+}
+
+/* ---- 確認ダイアログ ---- */
+function renderConfirm() {
+  const root = $("confirmRoot");
+  if (!S.confirmReq) { root.innerHTML = ""; return; }
+  root.innerHTML = `<div class="overlay confirm-bg" role="alertdialog" aria-modal="true" aria-label="確認">
+    <div class="confirm-box">
+      <p style="font-size:14px;line-height:1.65;margin:0">${esc(S.confirmReq.text)}</p>
+      <div style="margin-top:16px;display:flex;justify-content:flex-end;gap:8px">
+        <button type="button" onclick="A.confirmCancel()" style="border-radius:8px;border:1px solid var(--border);padding:8px 14px;font-size:14px;font-weight:500">キャンセル</button>
+        <button type="button" onclick="A.confirmOk()" style="border-radius:8px;background:#dc2626;padding:8px 14px;font-size:14px;font-weight:700;color:#fff">${esc(S.confirmReq.label)}</button>
+      </div>
+    </div></div>`;
+}
+
+/* ---- 編集ヘルパー（本家の applyNotes / placeItem など） ---- */
+function pushUndo(current) { undoStack.push(current); if (undoStack.length > 50) undoStack.shift(); }
+function applyNotes(next) { pushUndo(S.notes); S.notes = next; afterEdit(); }
+function doUndo() {
+  const prev = undoStack[undoStack.length - 1];
+  if (!prev) return;
+  undoStack.pop();
+  S.notes = prev;
+  S.selected = null; S.rangeEnd = null; S.pickingRangeEnd = false;
+  afterEdit();
+  renderAll();
+}
+function placeItem(item) {
+  const overwriting = S.selected != null && S.selected >= 0 && S.selected < S.notes.length && S.inputMode === "overwrite";
+  if (!overwriting && S.notes.length >= MAX_NOTES) {
+    showNotice(`${MAX_NOTES}音の上限に達しています。これ以上は追加できません。`);
+    return;
+  }
+  if (S.selected == null || S.selected < 0 || S.selected >= S.notes.length) {
+    const next = [...S.notes, item];
+    applyNotes(next);
+    S.selected = next.length - 1;
+    return;
+  }
+  if (S.inputMode === "overwrite") {
+    applyNotes(S.notes.map((n, i) => (i === S.selected ? item : n)));
+    return;
+  }
+  if (S.inputMode === "insertBefore") {
+    applyNotes([...S.notes.slice(0, S.selected), item, ...S.notes.slice(S.selected)]);
+    return;
+  }
+  const idx = S.selected + 1;
+  applyNotes([...S.notes.slice(0, idx), item, ...S.notes.slice(idx)]);
+  S.selected = idx;
+}
+function addNote(midi) {
+  if (S.isPlaying) stopPlayback();
+  placeItem({ midi, beats: S.selDuration, isRest: false, ...(S.selTriplet ? { triplet: true } : {}) });
+  player.preview(midi);
+  renderAll();
+}
+function addRest() {
+  if (S.isPlaying) stopPlayback();
+  placeItem({ midi: null, beats: S.selDuration, isRest: true, ...(S.selTriplet ? { triplet: true } : {}) });
+  renderAll();
+}
+function addRestWith(beats) {
+  if (S.isPlaying) stopPlayback();
+  if (S.selTriplet) {
+    const sounding = beats * (2 / 3);
+    placeItem({ midi: null, beats: sounding, isRest: true, triplet: true });
+    S.selDuration = sounding;
+    renderAll();
+    return;
+  }
+  placeItem({ midi: null, beats, isRest: true });
+  S.selDuration = beats;
+  renderAll();
+}
+function updateSelected(patch) {
+  if (S.selected == null) return;
+  const idx = S.selected;
+  S.notes = S.notes.map((n, i) => (i === idx ? { ...n, ...patch } : n));
+  afterEdit();
+  renderAll();
+}
+function deleteSelected() {
+  if (S.selected == null) return;
+  if (S.isPlaying) stopPlayback();
+  const next = S.notes.filter((_, i) => i !== S.selected);
+  applyNotes(next);
+  S.rangeEnd = null; S.pickingRangeEnd = false;
+  S.selected = next.length === 0 ? null : Math.min(S.selected, next.length - 1);
+  renderAll();
+  showNotice("音を削除しました", { undoLabel: "元に戻す", onUndo: () => doUndo() });
+}
+function applyRangeDuration(beats, triplet) {
+  const range = currentRange();
+  if (!range) return;
+  applyNotes(S.notes.map((n, i) => (i >= range.lo && i <= range.hi ? { ...n, beats, triplet: triplet ? true : undefined } : n)));
+  renderAll();
+}
+function deleteRange() {
+  const range = currentRange();
+  if (!range) return;
+  if (S.isPlaying) stopPlayback();
+  const { lo, hi } = range;
+  const count = hi - lo + 1;
+  const next = S.notes.filter((_, i) => i < lo || i > hi);
+  applyNotes(next);
+  S.rangeEnd = null; S.pickingRangeEnd = false;
+  S.selected = next.length === 0 ? null : Math.min(lo, next.length - 1);
+  renderAll();
+  showNotice(`範囲の音（${count}音）を削除しました`, { undoLabel: "元に戻す", onUndo: () => doUndo() });
+}
+function handleSelectNote(index) {
+  if (S.pickingRangeEnd && S.selected != null) {
+    S.rangeEnd = index;
+    S.pickingRangeEnd = false;
+    const n = S.notes[index];
+    if (!S.isPlaying && n && !n.isRest && n.midi != null) player.preview(n.midi, 0.8);
+    renderAll();
+    return;
+  }
+  S.selected = index;
+  S.rangeEnd = null;
+  const n = S.notes[index];
+  if (!S.isPlaying && n && !n.isRest && n.midi != null) player.preview(n.midi, 0.8);
+  renderAll();
+}
+
+/* ---- 再生コントロール ---- */
+function stopPlayback() {
+  player.stop();
+  S.isPlaying = false; S.playingIndex = null; S.countInLeft = null; S.playbackFrom = 0;
+  S.isMetroOnly = false; S.metroBeat = null;
+  renderStaffAndDock();
+}
+function stopMetroOnly() {
+  player.stopMetronomeOnly();
+  S.isMetroOnly = false; S.metroBeat = null;
+  updateDock();
+}
+function startMetroOnly() {
+  if (S.isPlaying) stopPlayback();
+  player.startMetronomeOnly({ bpm: S.bpm, beatsPerMeasure: perMeasure(), subdivision: S.metroSubdivision, onBeat: (b) => { S.metroBeat = b; updateMetroDots(); } });
+  S.isMetroOnly = true;
+  S.metronome = true;
+  updateDock();
+}
+function startPlayback(fromIndex, toIndex) {
+  if (S.notes.length === 0) return;
+  const start = Math.max(0, Math.min(fromIndex, S.notes.length - 1));
+  const end = toIndex != null ? Math.max(start, Math.min(toIndex, S.notes.length - 1)) : undefined;
+  if (S.isMetroOnly) stopMetroOnly();
+  player.play(S.notes, {
+    bpm: S.bpm,
+    fromIndex: start,
+    toIndex: end,
+    countInBeats: S.countIn ? Math.max(1, Math.round(perMeasure())) : 0,
+    metronome: S.metronome,
+    metronomeSubdivision: S.metroSubdivision,
+    loop: S.loop,
+    beatsPerMeasure: perMeasure(),
+    onNoteStart: (idx) => { S.playingIndex = idx; S.countInLeft = null; renderStaffAndDock(); followPlaying(); },
+    onCountIn: (left) => { S.countInLeft = left; updateDock(); },
+    onEnd: () => { S.isPlaying = false; S.playingIndex = null; S.countInLeft = null; S.playbackFrom = 0; renderStaffAndDock(); },
+  });
+  S.playbackFrom = start;
+  S.isPlaying = true;
+  S.playingIndex = null;
+  updateDock();
+}
+function playFromSelected() {
+  if (S.selected == null) return;
+  const range = currentRange();
+  if (range) startPlayback(range.lo, range.hi);
+  else startPlayback(S.selected);
+}
+let followedRow = -1;
+function followPlaying() {
+  if (S.playingIndex == null) { followedRow = -1; return; }
+  const row = rowOfNoteIndex(S.notes, perMeasure(), measuresPerRow(), S.playingIndex);
+  if (row === followedRow) return;
+  followedRow = row;
+  const scroller = $("scroll");
+  const sec = $("staffSec");
+  if (!scroller || !sec) return;
+  let top = 0, node = sec;
+  while (node && node !== scroller) { top += node.offsetTop || 0; node = node.offsetParent; }
+  const svg = sec.querySelector("svg");
+  if (!svg) return;
+  const scale = (svg.clientWidth || 960) / 960;
+  const rowPx = (isDense() ? S_ROW_H_C : S_ROW_H) * scale;
+  const rowTopPos = top + (svg.offsetTop || 0) + row * rowPx;
+  const rowBottom = rowTopPos + rowPx;
+  const viewH = scroller.clientHeight;
+  let target = null;
+  if (rowBottom > scroller.scrollTop + viewH - 12) target = rowBottom - viewH + 12;
+  else if (rowTopPos < scroller.scrollTop + 12) target = rowTopPos - 12;
+  if (target != null) scroller.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+}
+
+/* ---- 画面をスリープさせない（再生中のみ） ---- */
+let wakeLock = null;
+function syncWakeLock() {
+  const want = S.isPlaying || S.isMetroOnly;
+  if (want && !wakeLock && navigator.wakeLock) {
+    navigator.wakeLock.request("screen").then((lock) => {
+      wakeLock = lock;
+      lock.addEventListener?.("release", () => { if (wakeLock === lock) wakeLock = null; });
+    }).catch(() => {});
+  } else if (!want && wakeLock) {
+    const lock = wakeLock; wakeLock = null;
+    lock.release().catch(() => {});
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") syncWakeLock();
+});
+
+/* ---- 曲を開く / 新規 / 読み込み ---- */
+function doOpenPiece(piece) {
+  stopPlayback();
+  S.title = piece.title;
+  S.bpm = piece.bpm;
+  S.tsNum = piece.timeSigNum;
+  S.tsDen = piece.timeSigDen;
+  S.keySig = piece.keySig;
+  S.notes = piece.notes;
+  S.pieceId = piece.id;
+  S.selected = null; S.rangeEnd = null; S.pickingRangeEnd = false;
+  S.pieceImages = piece.images ?? [];
+  S.pendingImages = [];
+  S.imageIndex = 0; S.imageMsg = null; S.imageExpanded = false;
+  undoStack.length = 0;
+  savedSnapshot = snapshotNow();
+  S.saveError = null; S.savePending = false;
+  S.libraryOpen = false;
+  persistDraft();
+  renderAll();
+  $("scroll").scrollTo({ top: 0 });
+}
+function openPiece(piece) {
+  if (piece.id === S.pieceId) { doOpenPiece(piece); return; }
+  if (wouldLoseWork()) {
+    S.confirmReq = {
+      text: "保存していない入力があります。別の曲を開くと、今の内容は消えてしまいます。開きますか？",
+      label: "開く",
+      action: () => doOpenPiece(piece),
+    };
+    renderConfirm();
+    return;
+  }
+  doOpenPiece(piece);
+}
+function doNewPiece() {
+  stopPlayback();
+  S.title = ""; S.bpm = 90; S.tsNum = 4; S.tsDen = 4; S.keySig = 0;
+  S.notes = []; S.pieceId = null;
+  S.selected = null; S.rangeEnd = null; S.pickingRangeEnd = false;
+  S.inputMode = "insertAfter";
+  S.pieceImages = []; S.pendingImages = [];
+  S.imageIndex = 0; S.imageMsg = null; S.imageExpanded = false;
+  S.saveError = null; S.savePending = false;
+  undoStack.length = 0;
+  savedSnapshot = "";
+  persistDraft();
+  renderAll();
+}
+function newPiece() {
+  if (wouldLoseWork()) {
+    S.confirmReq = {
+      text: "保存していない入力があります。新規にすると、今の内容は消えてしまいます。新規にしますか？",
+      label: "新規にする",
+      action: () => { doNewPiece(); },
+    };
+    renderConfirm();
+    return;
+  }
+  doNewPiece();
+}
+function doImportShareText() {
+  const parsed = parseShareText(S.shareImportText);
+  if (parsed.notes.length === 0) {
+    S.shareMsg = parsed.errors.length > 0
+      ? `読み込めませんでした。読めなかった部分：${parsed.errors.slice(0, 5).join("、")}`
+      : "読み込めませんでした。音符のテキストが見つかりません。";
+    renderHead();
+    return;
+  }
+  const capped = parsed.notes.length > MAX_NOTES;
+  const importedNotes = capped ? parsed.notes.slice(0, MAX_NOTES) : parsed.notes;
+  stopPlayback();
+  if (parsed.title) S.title = parsed.title;
+  if (parsed.bpm != null) S.bpm = parsed.bpm;
+  if (parsed.timeSigNum != null) S.tsNum = parsed.timeSigNum;
+  if (parsed.timeSigDen != null) S.tsDen = parsed.timeSigDen;
+  if (parsed.keySig != null) S.keySig = parsed.keySig;
+  S.notes = importedNotes;
+  S.pieceId = null;
+  S.selected = null; S.rangeEnd = null; S.pickingRangeEnd = false;
+  S.pieceImages = []; S.pendingImages = [];
+  S.imageIndex = 0; S.imageMsg = null; S.imageExpanded = false;
+  S.saveError = null; S.savePending = false;
+  undoStack.length = 0;
+  savedSnapshot = "";
+  const capNote = capped ? `音数が上限を超えていたため、${MAX_NOTES}音までで読み込みました。` : "";
+  S.shareMsg = parsed.errors.length > 0
+    ? `${importedNotes.length}音を読み込みました（読めなかった部分：${parsed.errors.slice(0, 5).join("、")}）。${capNote}新しい曲として開いたので、確認して保存してください。`
+    : `${importedNotes.length}音を読み込みました。${capNote}新しい曲として開いたので、確認して保存してください。`;
+  persistDraft();
+  renderAll();
+}
+function importShareText() {
+  if (wouldLoseWork()) {
+    S.confirmReq = {
+      text: "保存していない入力があります。読み込むと、今の内容は消えてしまいます。読み込みますか？",
+      label: "読み込む",
+      action: () => doImportShareText(),
+    };
+    renderConfirm();
+    return;
+  }
+  doImportShareText();
+}
+async function copyShareText() {
+  const text = buildShareText({ title: effectiveTitle(), bpm: S.bpm, timeSigNum: S.tsNum, timeSigDen: S.tsDen, keySig: S.keySig }, S.notes);
+  try {
+    await navigator.clipboard.writeText(text);
+    S.shareMsg = "コピーしました。LINEやメモに貼り付けて共有できます。";
+  } catch {
+    S.shareMsg = "自動コピーできませんでした。テキストをタップして選んでコピーしてください。";
+  }
+  renderHead();
+}
+
+/* ---- 曲の削除（8秒の取り消し猶予付き） ---- */
+function commitPendingDelete() {
+  if (pendingDeleteTimer != null) { window.clearTimeout(pendingDeleteTimer); pendingDeleteTimer = null; }
+  const p = pendingDeletePiece;
+  pendingDeletePiece = null;
+  S.pendingDeleteId = null;
+  if (p) {
+    piecesStore = piecesStore.filter((x) => x.id !== p.id);
+    persistPieces();
+    if (p.id === S.pieceId) {
+      S.pieceId = null; S.pieceImages = []; S.imageIndex = 0;
+      savedSnapshot = "";
+      persistDraft();
+    }
+  }
+  renderAll();
+}
+function cancelPendingDelete() {
+  if (pendingDeleteTimer != null) { window.clearTimeout(pendingDeleteTimer); pendingDeleteTimer = null; }
+  pendingDeletePiece = null;
+  S.pendingDeleteId = null;
+  dismissNotice();
+  renderAll();
+}
+function requestDeletePiece(piece) {
+  if (pendingDeletePiece) commitPendingDelete();
+  pendingDeletePiece = piece;
+  S.pendingDeleteId = piece.id;
+  pendingDeleteTimer = window.setTimeout(commitPendingDelete, 8000);
+  renderAll();
+  showNotice(`「${piece.title}」を削除します`, { undoLabel: "元に戻す", onUndo: cancelPendingDelete, duration: 8000 });
+}
+function visiblePieces() {
+  const list = sortedPieces();
+  return S.pendingDeleteId != null ? list.filter((p) => p.id !== S.pendingDeleteId) : list;
+}
+
+/* ---- 元の楽譜（写真・PDF） ---- */
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+function isPdfFile(file) { return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"); }
+async function prepareImage(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const maxDim = 1600;
+    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
+    if (scale >= 1 && (file.type === "image/jpeg" || file.type === "image/png") && file.size < 2_500_000) {
+      return { dataUrl: await fileToDataUrl(file), mimeType: file.type };
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bmp.width * scale));
+    canvas.height = Math.max(1, Math.round(bmp.height * scale));
+    const g = canvas.getContext("2d");
+    if (!g) return { dataUrl: await fileToDataUrl(file), mimeType: file.type };
+    g.fillStyle = "#ffffff";
+    g.fillRect(0, 0, canvas.width, canvas.height);
+    g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.87);
+    return { dataUrl, mimeType: "image/jpeg" };
+  } catch {
+    return { dataUrl: await fileToDataUrl(file), mimeType: file.type || "image/jpeg" };
+  }
+}
+function displayImages() {
+  return S.pieceId != null
+    ? S.pieceImages
+    : S.pendingImages.map((p) => ({ url: p.previewUrl, mimeType: p.mimeType }));
+}
+function attachImage(image) {
+  S.imageMsg = null;
+  if (S.pieceId != null) {
+    const piece = piecesStore.find((p) => p.id === S.pieceId);
+    if (!piece) { S.imageMsg = "曲が見つかりませんでした。"; renderScore(); return; }
+    if ((piece.images ?? []).length >= 6) { S.imageMsg = "元の楽譜は1曲に6件までです。不要なものを削除してから追加してください。"; renderScore(); return; }
+    const prevImages = piece.images ?? [];
+    const nextImages = [...prevImages, { url: image.dataUrl, mimeType: image.mimeType }];
+    piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? { ...p, images: nextImages } : p));
+    if (!persistPieces()) {
+      piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? { ...p, images: prevImages } : p));
+      S.imageMsg = "画像の保存に失敗しました。この端末のブラウザの保存容量がいっぱいの可能性があります。";
+      renderScore();
+      return;
+    }
+    S.pieceImages = nextImages;
+    S.imageIndex = nextImages.length - 1;
+    renderScore();
+    renderLibrary();
+    return;
+  }
+  if (S.pendingImages.length >= 6) { S.imageMsg = "元の楽譜は1曲に6件までです。"; renderScore(); return; }
+  S.pendingImages = [...S.pendingImages, { dataUrl: image.dataUrl, mimeType: image.mimeType, previewUrl: image.dataUrl }];
+  S.imageIndex = S.pendingImages.length - 1;
+  persistDraft();
+  renderScore();
+}
+async function attachImageFile(file) {
+  if (!file) return;
+  if (isPdfFile(file)) {
+    if (file.size > 6_000_000) { S.imageMsg = "PDFが大きすぎます（約6MBまで）。ページ数の少ないPDFにしてください。"; renderScore(); return; }
+    const dataUrl = await fileToDataUrl(file);
+    attachImage({ dataUrl, mimeType: "application/pdf" });
+    return;
+  }
+  const image = await prepareImage(file);
+  attachImage(image);
+}
+function removeCurrentImage() {
+  const imgs = displayImages();
+  const idx = Math.min(S.imageIndex, Math.max(0, imgs.length - 1));
+  if (S.pieceId != null) {
+    S.confirmReq = {
+      text: "この元の楽譜を削除しますか？削除すると元には戻せません。",
+      label: "削除する",
+      action: () => {
+        const piece = piecesStore.find((p) => p.id === S.pieceId);
+        if (!piece) return;
+        const nextImages = (piece.images ?? []).filter((_, i) => i !== idx);
+        piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? { ...p, images: nextImages } : p));
+        persistPieces();
+        S.pieceImages = nextImages;
+        S.imageIndex = 0;
+        S.imageExpanded = false;
+        renderAll();
+      },
+    };
+    renderConfirm();
+  } else {
+    S.pendingImages = S.pendingImages.filter((_, i) => i !== idx);
+    S.imageIndex = 0;
+    S.imageExpanded = false;
+    persistDraft();
+    renderAll();
+  }
+}
+
+/* ================= 描画 ================= */
+function toggleSec(key) { S.closedSecs = { ...S.closedSecs, [key]: !S.closedSecs[key] }; renderAll(); }
+function foldBtn(key, label) {
+  const closed = !!S.closedSecs[key];
+  return `<button type="button" onclick="A.toggleSec('${key}')" aria-expanded="${!closed}" aria-label="${label}を開閉" class="btn-toggle-sm">${closed ? "▸ ひらく" : "▾ たたむ"}</button>`;
+}
+
+function renderScore() {
+  const el = $("scoreSec");
+  if (!el) return;
+  const imgs = displayImages();
+  const idx = Math.min(S.imageIndex, Math.max(0, imgs.length - 1));
+  const cur = imgs[idx];
+  const closed = !!S.closedSecs.score;
+  let body = "";
+  if (!closed) {
+    if (S.imageMsg) body += `<p style="margin-top:8px;border-radius:8px;background:var(--surface-2);padding:8px 12px;font-size:13px" role="status">${esc(S.imageMsg)}</p>`;
+    if (cur) {
+      if (cur.mimeType === "application/pdf") {
+        body += `<div style="margin-top:8px;overflow:hidden;border-radius:8px;border:1px solid var(--border);background:var(--paper)">
+          <iframe src="${cur.url}" title="元の楽譜（PDF）" style="width:100%;height:340px;border:0;display:block"></iframe>
+          <p style="margin:0;padding:6px 10px;font-size:11px;color:#7a6a58">PDFが表示されない場合は、追加し直してください。</p></div>`;
+      } else {
+        body += `<button type="button" onclick="A.expandImage()" aria-label="楽譜画像を大きく見る" style="margin-top:8px;display:block;width:100%;overflow:hidden;border-radius:8px;border:1px solid var(--border);padding:0;background:var(--paper)">
+          <img src="${cur.url}" alt="元の楽譜の写真" style="width:100%;object-fit:contain;max-height:${isDense() ? 176 : 320}px;background:var(--paper);display:block" /></button>`;
+      }
+      if (imgs.length > 1) {
+        body += `<div class="thumb-row" role="group" aria-label="元の楽譜の切り替え">` + imgs.map((img, i) =>
+          `<button type="button" class="thumb${i === idx ? " on" : ""}" onclick="A.setImageIndex(${i})" aria-label="元の楽譜${i + 1}件目を表示" aria-pressed="${i === idx}">`
+          + (img.mimeType === "application/pdf" ? `<span style="font-size:12px;font-weight:700;color:var(--accent)">PDF</span>` : `<img src="${img.url}" alt="" />`)
+          + `</button>`).join("") + `</div>`;
+      }
+    }
+  }
+  el.innerHTML = `
+    <div class="sec-head">
+      <h2 class="font-score" style="font-weight:700;font-size:${isDense() ? 13 : 14}px;margin:0">元の楽譜${imgs.length > 0 ? `<span style="margin-left:6px;font-size:12px;font-weight:400;color:var(--dim)">${imgs.length}件${S.pieceId == null ? "（曲を保存すると一緒に保存されます）" : ""}</span>` : ""}</h2>
+      <span style="flex:1"></span>
+      <label class="btn-toggle-sm" style="cursor:pointer;display:inline-block">${imgs.length > 0 ? "写真・PDFを追加" : "楽譜の写真・PDFを追加"}
+        <input type="file" accept="image/*,application/pdf,.pdf" aria-label="元の楽譜の画像・PDFファイル" class="sr-only" onchange="A.attachFile(this)" />
+      </label>
+      ${cur ? `<button type="button" onclick="A.expandImage()" class="btn-toggle-sm">大きく見る</button>
+      <button type="button" onclick="A.removeImage()" aria-label="表示中の元の楽譜を削除" class="btn-toggle-sm" style="border-color:var(--red-border);color:var(--red)">これを削除</button>` : ""}
+      ${foldBtn("score", "元の楽譜の表示")}
+    </div>${body}`;
+}
+
+function renderHead() {
+  const el = $("headBlock");
+  if (!el) return;
+  const pieces = sortedPieces();
+  let saveHtml = "";
+  if (S.pieceId == null) {
+    saveHtml = `<button type="button" onclick="A.save()" ${S.notes.length === 0 ? "disabled" : ""} class="btn-sm btn-accent">この曲を保存</button>`
+      + (S.saveError ? `<span role="alert" class="err-text">${esc(S.saveError)}</span>` : "");
+  } else if (S.saveError) {
+    saveHtml = `<span style="display:flex;align-items:center;gap:6px"><span role="alert" class="err-text">${esc(S.saveError)}</span>`
+      + `<button type="button" onclick="A.retrySave()" class="btn-sm" style="border:1px solid var(--red-border);font-weight:600;color:var(--red)">もう一度保存</button></span>`;
+  } else {
+    saveHtml = `<span class="btn-sm" style="background:var(--surface);font-size:11px;color:var(--dim)">${S.savePending ? "自動保存中…" : "保存済み（自動保存）"}</span>`;
+  }
+  const shareText = S.notes.length === 0 ? "" : buildShareText({ title: effectiveTitle(), bpm: S.bpm, timeSigNum: S.tsNum, timeSigDen: S.tsDen, keySig: S.keySig }, S.notes);
+  el.innerHTML = `
+    <div style="display:flex;align-items:center;gap:6px;padding-top:${isDense() ? 4 : 8}px">
+      <input id="titleInput" aria-label="曲のタイトル" value="${esc(S.title)}" oninput="A.titleInput(this.value)" placeholder="曲名・フレーズ名"
+        class="font-score" style="min-height:0;min-width:0;flex:1;border-radius:6px;border:1px solid var(--border);background:var(--surface);font-weight:600;padding:${isDense() ? "2px 6px" : "4px 8px"};font-size:${isDense() ? 14 : 16}px" />
+      <span style="flex-shrink:0;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:2px 8px;font-size:10px;font-weight:600;letter-spacing:.03em" title="基準ピッチ">A = 442 Hz</span>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:${isDense() ? 4 : 6}px">
+      ${saveHtml}
+      <button type="button" onclick="A.openLibrary()" class="btn-sm btn-border">保存した曲（${pieces.length}）</button>
+      <button type="button" onclick="A.newPiece()" class="btn-sm btn-border">新規</button>
+      <button type="button" onclick="A.toggleShare()" aria-expanded="${S.showShare}" class="btn-sm btn-border">テキストで共有</button>
+      <button type="button" onclick="A.toggleRotated()" aria-pressed="${S.rotated}" class="btn-sm ${S.rotated ? "btn-accent" : "btn-border"}">${S.rotated ? "縦向きに戻す" : "横向き表示（90°回転）"}</button>
+    </div>
+    <p style="margin:4px 0 0;font-size:11px;color:var(--dim)">保存はこの端末のブラウザの中に残ります（別の端末とは別々です）。</p>
+    ${S.showShare ? `
+    <section aria-label="テキストで共有" class="card">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+        <span style="font-size:12px;font-weight:600">この曲のテキスト</span>
+        <span style="flex:1"></span>
+        <button type="button" onclick="A.copyShare()" ${S.notes.length === 0 ? "disabled" : ""} class="btn-sm btn-accent">コピーする</button>
+      </div>
+      <textarea aria-label="共有テキスト" readonly rows="5" onfocus="this.select()" class="share" placeholder="音符を入れると、ここに共有テキストが出ます">${esc(shareText)}</textarea>
+      <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+        <span style="font-size:12px;font-weight:600">貼り付けて読み込む</span>
+        <span style="flex:1"></span>
+        <button type="button" onclick="A.importShare()" ${S.shareImportText.trim() === "" ? "disabled" : ""} class="btn-sm btn-accent">このテキストを読み込む</button>
+      </div>
+      <textarea aria-label="読み込む共有テキスト" rows="4" oninput="A.shareImportInput(this.value)" class="share" placeholder="共有されたテキストをここに貼り付け">${esc(S.shareImportText)}</textarea>
+      ${S.shareMsg ? `<p style="margin-top:6px;font-size:12px" role="status">${esc(S.shareMsg)}</p>` : ""}
+    </section>` : ""}`;
+  const ti = $("titleInput");
+  if (ti && document.activeElement !== ti && ti.value !== S.title) ti.value = S.title;
+}
+
+function renderSettings() {
+  const el = $("settingsBlock");
+  if (!el) return;
+  const totalBeats = S.notes.reduce((s, n) => s + n.beats, 0);
+  const mc = groupMeasures(S.notes, perMeasure()).length;
+  const closed = !!S.closedSecs.settings;
+  el.innerHTML = `
+    <div style="display:flex;align-items:center;gap:6px;margin-top:${isDense() ? 4 : 6}px">
+      <span style="font-size:11px;font-weight:600;color:var(--dim)">設定（拍子・調号）</span>
+      <span style="flex:1"></span>
+      ${foldBtn("settings", "拍子・調号の設定")}
+    </div>
+    ${closed ? "" : `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:${isDense() ? 4 : 6}px">
+      <label class="settings-chip">拍子
+        <select aria-label="拍子" onchange="A.setTimeSig(this.value)">
+          ${TIME_SIGS.map((t) => `<option value="${t.label}" ${t.num === S.tsNum && t.den === S.tsDen ? "selected" : ""}>${t.label}</option>`).join("")}
+        </select>
+      </label>
+      <label class="settings-chip" style="min-width:0;flex:1 1 auto">調号
+        <select aria-label="調号（キー）" onchange="A.setKeySig(this.value)" style="min-width:0;flex:1">
+          ${KEY_OPTIONS.map((k) => `<option value="${k.value}" ${k.value === S.keySig ? "selected" : ""}>${k.label}</option>`).join("")}
+        </select>
+      </label>
+      <span class="settings-chip" style="color:var(--dim);flex:1 1 100%;justify-content:flex-start">全${S.notes.length}音 ・ ${mc}小節 ・ 合計${Math.round(totalBeats * 100) / 100}拍</span>
+    </div>`}`;
+}
+
+function renderStaff() {
+  const el = $("staffSec");
+  if (!el) return;
+  const range = currentRange();
+  const mc = groupMeasures(S.notes, perMeasure()).length;
+  const svg = buildStaffSvg({
+    notes: S.notes, keySig: S.keySig, timeSigNum: S.tsNum, timeSigDen: S.tsDen,
+    beatsPerMeasure: perMeasure(), selectedIndex: S.selected, playingIndex: S.playingIndex,
+    measuresPerRow: measuresPerRow(), compact: isDense(),
+    rangeStart: range ? range.lo : null, rangeEnd: range ? range.hi : null,
+  });
+  el.innerHTML = svg + `<div class="staff-count"><span aria-label="全${S.notes.length}音、上限${MAX_NOTES}音、${mc}小節">全${S.notes.length}音 / ${MAX_NOTES}音 ・ ${mc}小節${S.notes.length >= MAX_NOTES ? "（上限です）" : S.notes.length >= MAX_NOTES - 50 ? `（あと${MAX_NOTES - S.notes.length}音）` : ""}</span></div>`;
+}
+
+function renderDetail() {
+  const el = $("detailSec");
+  if (!el) return;
+  const note = selectedNote();
+  if (!note || S.selected == null) { el.innerHTML = ""; el.style.display = "none"; return; }
+  el.style.display = "";
+  const range = currentRange();
+  const nextNote = S.selected + 1 < S.notes.length ? S.notes[S.selected + 1] : undefined;
+  const canTie = !!note && !note.isRest && note.midi != null && !!nextNote && !nextNote.isRest && nextNote.midi === note.midi;
+  const closed = !!S.closedSecs.detail;
+  const durBtns = DURATIONS.map((d) =>
+    (DURATION_BREAK_BEFORE.has(d.beats) ? `<div class="row-break" aria-hidden="true"></div>` : "")
+    + `<button type="button" onclick="A.rangeDuration(${d.beats},false)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
+  const tripBtns = TRIPLET_DURATIONS.map((d) =>
+    `<button type="button" onclick="A.rangeDuration(${d.beats},true)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
+  el.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px">
+      <span style="font-size:12px;color:var(--dim)">${S.selected + 1}音目</span>
+      <span style="flex:1"></span>
+      ${foldBtn("detail", "選択中の音の修正欄")}
+    </div>
+    ${closed ? "" : `
+    ${range ? `<div style="margin-top:10px;border-radius:8px;border:1px solid #d97706;background:#fdf3e3;padding:8px">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+        <span style="font-size:13px;font-weight:700;color:#92400e">範囲 ${range.lo + 1}〜${range.hi + 1}音目（${range.hi - range.lo + 1}音）をまとめて変更</span>
+        <span style="flex:1"></span>
+        <button type="button" onclick="A.deleteRange()" aria-label="範囲の音をまとめて削除" class="btn-sm" style="border:1px solid var(--red-border);background:rgba(255,255,255,.7);font-weight:600;color:var(--red)">範囲の音を削除</button>
+      </div>
+      <span style="margin-top:6px;display:block;font-size:12px;color:#92400e">長さをまとめて変更：</span>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">${durBtns}</div>
+      <span style="margin-top:6px;display:block;font-size:12px;color:#92400e">三連符にまとめて変更：</span>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">${tripBtns}</div>
+    </div>` : ""}
+    <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px" role="group" aria-label="範囲選択（まとめて変更）">
+      <span style="font-size:12px;color:var(--dim)">範囲：</span>
+      ${range ? `<span style="font-size:12px;font-weight:700;color:#b45309">${range.lo + 1}〜${range.hi + 1}音目（${range.hi - range.lo + 1}音）を選択中</span>
+        <button type="button" onclick="A.clearRange()" aria-label="範囲選択を解除" class="chip" style="background:var(--surface-2)">範囲を解除</button>`
+      : S.pickingRangeEnd ? `<span style="font-size:12px;font-weight:700;color:#b45309">五線譜で終わりの音をタップしてください</span>
+        <button type="button" onclick="A.cancelPickRange()" aria-label="範囲選択をやめる" class="chip" style="background:var(--surface-2)">やめる</button>`
+      : `<button type="button" onclick="A.startPickRange()" aria-label="この音から範囲を選ぶ" class="chip" style="background:var(--surface-2)">ここから範囲を選ぶ</button>`}
+    </div>
+    <div style="margin-top:10px">
+      <span style="font-size:12px;color:var(--dim)">区切り：</span>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">
+        <button type="button" onclick="A.togglePhraseBreak()" aria-pressed="${!!note.phraseBreak}" aria-label="この音の前に区切り線（赤い点線）を入れる" class="len-btn" style="font-weight:600;${note.phraseBreak ? "background:#dc2626;color:#fff" : ""}">区切り線（点線）${note.phraseBreak ? " ON" : ""}</button>
+      </div>
+    </div>
+    ${!note.isRest && note.midi != null ? `<div style="margin-top:10px">
+      <span style="font-size:12px;color:var(--dim)">タイ・スラー：</span>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">
+        <button type="button" onclick="A.toggleTie()" ${!canTie && !note.tieToNext ? "disabled" : ""} aria-pressed="${!!note.tieToNext}" aria-label="タイで次の同じ音とつなぐ" class="len-btn" style="${note.tieToNext ? "background:var(--accent);color:#fff" : ""};${!canTie && !note.tieToNext ? "opacity:.4" : ""}">タイ（次の同じ音とつなぐ）${note.tieToNext ? " ON" : ""}</button>
+        <button type="button" onclick="A.toggleSlurStart()" aria-pressed="${!!note.slurStart}" aria-label="この音からスラーを始める" class="len-btn" style="${note.slurStart ? "background:var(--accent);color:#fff" : ""}">スラー開始${note.slurStart ? " ON" : ""}</button>
+        <button type="button" onclick="A.toggleSlurEnd()" aria-pressed="${!!note.slurEnd}" aria-label="この音でスラーを終える" class="len-btn" style="${note.slurEnd ? "background:var(--accent);color:#fff" : ""}">スラー終了${note.slurEnd ? " ON" : ""}</button>
+      </div>
+    </div>` : ""}`}`;
+}
+
+function renderInput() {
+  const el = $("inputSec");
+  if (!el) return;
+  const closed = !!S.closedSecs.input;
+  const durBtns = DURATIONS.map((d) =>
+    (DURATION_BREAK_BEFORE.has(d.beats) ? `<div class="row-break" aria-hidden="true"></div>` : "")
+    + `<button type="button" onclick="A.setDuration(${d.beats},false)" aria-label="追加する長さを${d.label}にする" aria-pressed="${!S.selTriplet && S.selDuration === d.beats}" class="len-btn ${!S.selTriplet && S.selDuration === d.beats ? "on" : ""}">${d.label}</button>`).join("");
+  const tripBtns = TRIPLET_DURATIONS.map((d) =>
+    `<button type="button" onclick="A.setDuration(${d.beats},true)" aria-label="追加する長さを${d.label}にする" aria-pressed="${S.selTriplet && approxBeats(S.selDuration, d.beats)}" class="len-btn ${S.selTriplet && approxBeats(S.selDuration, d.beats) ? "on" : ""}">${d.label}</button>`).join("");
+  el.innerHTML = `
+    <div class="sec-head">
+      <span class="sec-title">入力：音符の長さ</span>
+      <span style="flex:1"></span>
+      ${foldBtn("input", "音符の入力欄")}
+    </div>
+    ${closed ? "" : `<div style="margin-top:6px">
+      <span style="font-size:12px;color:var(--dim)">追加する音の長さ：</span>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:${isDense() ? 4 : 6}px">
+        ${durBtns}
+        <div class="row-break" aria-hidden="true"></div>
+        ${tripBtns}
+      </div>
+    </div>`}`;
+}
+
+function renderRest() {
+  const el = $("restSec");
+  if (!el) return;
+  const closed = !!S.closedSecs.restInput;
+  el.innerHTML = `
+    <div class="sec-head">
+      <span class="sec-title">入力：休符</span>
+      <span style="flex:1"></span>
+      ${foldBtn("restInput", "休符の入力欄")}
+    </div>
+    ${closed ? "" : `<div style="margin-top:6px">
+      <div class="rest-grid" role="group" aria-label="休符を追加">
+        ${REST_OPTIONS.map((r) => `<button type="button" onclick="A.addRestWith(${r.beats})" aria-label="${r.label}を追加" class="rest-btn"><span class="glyph font-music" aria-hidden="true">${r.glyph}</span>${r.label}</button>`).join("")}
+      </div>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:${isDense() ? 4 : 6}px">
+        <button type="button" onclick="A.addRest()" class="len-btn" style="border:1px solid var(--border);background:transparent">選んだ長さで休符を追加${S.selTriplet ? "（三連符）" : ""}</button>
+        <button type="button" onclick="A.undo()" ${undoStack.length === 0 ? "disabled" : ""} class="len-btn" style="border:1px solid var(--border);background:transparent;${undoStack.length === 0 ? "opacity:.4" : ""}">元に戻す</button>
+        <button type="button" onclick="A.clearAll()" ${S.notes.length === 0 ? "disabled" : ""} class="len-btn" style="border:1px solid var(--border);background:transparent;${S.notes.length === 0 ? "opacity:.4" : ""}">全消去</button>
+      </div>
+    </div>`}`;
+}
+
+function renderLibrary() {
+  const el = $("libraryView");
+  if (!el) return;
+  const list = visiblePieces();
+  const groups = groupPiecesByWork(list);
+  window.__libGroups = groups;
+  let body = "";
+  if (piecesStore.length === 0) {
+    body = `<p style="margin-top:12px;font-size:14px;color:var(--dim)">まだ保存した曲はありません。フレーズを作って「この曲を保存」を押すと、ここに残ります。</p>`;
+  } else {
+    body = groups.map((g, gi) => {
+      const gClosed = S.closedGroups.has(g.work);
+      const movements = gClosed ? "" : g.movements.map((m, mi) => {
+        const mKey = `${g.work}\u0000${m.movement}`;
+        const mClosed = S.closedMovements.has(mKey);
+        const items = (indent) => `<ul style="list-style:none;margin:0;padding:0">` + m.items.map(({ piece: p, place }) =>
+          `<li class="lib-item" style="padding-left:${indent}px">
+            <button type="button" onclick="A.openPiece(${p.id})" aria-label="${esc(p.title)}を開く" style="min-width:0;flex:1;text-align:left;padding:0">
+              <span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">${esc(place || p.title)}</span>
+              <span style="display:block;font-size:12px;color:var(--dim)">${p.notes.length}音 ・ ♩=${p.bpm} ・ ${new Date(p.updatedAt).toLocaleDateString("ja-JP")}${(p.images ?? []).length > 0 ? ` ・ 元の楽譜${p.images.length}件` : ""}</span>
+            </button>
+            ${p.id === S.pieceId ? `<span class="chip" style="flex-shrink:0;background:var(--accent-soft);color:var(--accent)">開いている曲</span>` : ""}
+            <button type="button" aria-label="${esc(p.title)}を削除" onclick="A.deletePiece(${p.id})" style="flex-shrink:0;border-radius:8px;border:1px solid var(--border);padding:6px 12px;font-size:12px">削除</button>
+          </li>`).join("") + `</ul>`;
+        if (!m.movement) return `<div>${items(12)}</div>`;
+        return `<div style="margin-top:6px;padding-left:12px">
+          <div style="display:flex;align-items:center;gap:6px">
+            <h4 class="font-score" style="font-size:14px;font-weight:700;margin:0">${esc(m.movement)}</h4>
+            <span style="font-size:12px;color:var(--dim)">${m.items.length}件</span>
+            <span style="flex:1"></span>
+            <button type="button" onclick="A.toggleMovementIdx(${gi},${mi})" aria-expanded="${!mClosed}" aria-label="${esc(g.work)} ${esc(m.movement)}の場所一覧を開閉" class="btn-toggle-sm">${mClosed ? "▸ ひらく" : "▾ たたむ"}</button>
+          </div>
+          ${mClosed ? "" : items(12)}
+        </div>`;
+      }).join("");
+      return `<section aria-label="${esc(g.work)}の曲一覧" class="card">
+        <div style="display:flex;align-items:center;gap:6px">
+          <h3 class="font-score" style="font-size:15px;font-weight:700;margin:0">${esc(g.work)}</h3>
+          <span style="font-size:12px;color:var(--dim)">${g.count}件</span>
+          <span style="flex:1"></span>
+          <button type="button" onclick="A.toggleGroupIdx(${gi})" aria-expanded="${!gClosed}" aria-label="${esc(g.work)}の楽章一覧を開閉" class="btn-toggle-sm">${gClosed ? "▸ ひらく" : "▾ たたむ"}</button>
+        </div>${movements}</section>`;
+    }).join("");
+  }
+  el.innerHTML = `
+    <div class="lib-head">
+      <button type="button" onclick="A.closeLibrary()" aria-label="編集画面に戻る" class="btn-sm btn-border" style="font-weight:600">← 戻る</button>
+      <h2 class="font-score" style="font-size:16px;font-weight:700;margin:0">保存した曲<span style="margin-left:6px;font-size:12px;font-weight:400;color:var(--dim)">${list.length}件</span></h2>
+      <span style="flex:1"></span>
+      <button type="button" onclick="A.newPieceFromLibrary()" class="btn-sm btn-border">新規</button>
+    </div>${body}<div style="height:40px"></div>`;
+}
+
+function renderViewer() {
+  const root = $("viewerRoot");
+  const imgs = displayImages();
+  const idx = Math.min(S.imageIndex, Math.max(0, imgs.length - 1));
+  const cur = imgs[idx];
+  if (!S.imageExpanded || !cur) { root.innerHTML = ""; return; }
+  root.innerHTML = `<div class="overlay viewer-bg" role="dialog" aria-modal="true" aria-label="元の楽譜を大きく表示">
+    <div style="display:flex;align-items:center;gap:8px;padding:12px 12px 8px;padding-top:calc(12px + env(safe-area-inset-top, 0px))">
+      <span style="font-size:14px;font-weight:600;color:#fff">元の楽譜${imgs.length > 1 ? `（${idx + 1} / ${imgs.length}）` : ""}</span>
+      <span style="flex:1"></span>
+      ${imgs.length > 1 ? `<button type="button" onclick="A.setImageIndex(${(idx - 1 + imgs.length) % imgs.length})" aria-label="前の元の楽譜" style="border-radius:8px;background:rgba(255,255,255,.15);padding:8px 12px;font-size:14px;font-weight:600;color:#fff">← 前</button>
+      <button type="button" onclick="A.setImageIndex(${(idx + 1) % imgs.length})" aria-label="次の元の楽譜" style="border-radius:8px;background:rgba(255,255,255,.15);padding:8px 12px;font-size:14px;font-weight:600;color:#fff">次 →</button>` : ""}
+      <button type="button" onclick="A.closeViewer()" aria-label="大きく表示を閉じる" style="border-radius:8px;background:#fff;padding:8px 12px;font-size:14px;font-weight:700;color:#000">閉じる</button>
+    </div>
+    <div style="min-height:0;flex:1;overflow:auto;padding-bottom:env(safe-area-inset-bottom, 0px)">
+      ${cur.mimeType === "application/pdf"
+        ? `<iframe src="${cur.url}" title="元の楽譜（PDF・拡大表示）" style="width:100%;height:100%;min-height:60vh;border:0;background:#fff;display:block"></iframe>`
+        : `<img src="${cur.url}" alt="元の楽譜の写真（拡大表示）" style="margin:0 auto;width:100%;max-width:64rem;display:block" />`}
+    </div></div>`;
+}
+
+function renderStaffAndDock() { renderStaff(); renderSettings(); updateDock(); syncWakeLock(); }
+function renderAll() {
+  const main = $("mainView"), lib = $("libraryView");
+  main.style.display = S.libraryOpen ? "none" : "";
+  lib.style.display = S.libraryOpen ? "" : "none";
+  $("dock").style.display = S.libraryOpen ? "none" : "";
+  if (S.libraryOpen) renderLibrary();
+  else {
+    renderScore(); renderHead(); renderSettings(); renderStaff(); renderDetail(); renderInput(); renderRest();
+  }
+  renderViewer();
+  renderNotice();
+  updateDock();
+  syncWakeLock();
+}
+
+/* ================= ドック（固定画面） ================= */
+const PLAY_SVG = `<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.9C8 3.4 7 4 7 4.8Z"/></svg>`;
+const STOP_SVG = `<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>`;
+
+function renderDock() {
+  const dock = $("dock");
+  dock.innerHTML = `
+  <div class="container dock-inner" id="dockInner">
+    <div style="display:flex;align-items:center;gap:${isDense() ? 6 : 10}px;padding-top:${isDense() ? 4 : 8}px">
+      <button type="button" id="playBtn" onclick="A.dockPlay()" aria-label="最初から再生" class="play-btn">${PLAY_SVG}</button>
+      <div style="min-width:0;flex:1">
+        <div style="display:flex;align-items:center;gap:6px">
+          <span id="dockStatus" class="font-score" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-size:${isDense() ? 13 : 14}px">再生</span>
+          <span id="metroDots" style="display:none;align-items:center;gap:4px;flex-shrink:0"></span>
+          <span style="flex:1"></span>
+          <button type="button" id="dockDelete" onclick="A.dockDelete()" aria-label="選択中の音を削除（固定画面）" class="pill" style="border:1px solid var(--red-border);color:var(--red);background:transparent">削除</button>
+          <button type="button" id="dockFold" onclick="A.toggleDockFold()" aria-expanded="${!S.dockFolded}" aria-label="再生・テンポ・メトロノームの操作を開閉" class="pill" style="border:1px solid var(--border);background:transparent">${S.dockFolded ? "▸ ひらく" : "▾ たたむ"}</button>
+        </div>
+        <div id="dockFoldRows" style="${S.dockFolded ? "display:none" : ""}">
+          <div style="margin-top:2px;display:flex;flex-wrap:wrap;align-items:center;gap:6px">
+            <button type="button" id="playFromBtn" onclick="A.playFrom()" class="pill" style="border:1px solid var(--border)">選択中から再生</button>
+            <button type="button" onclick="A.refA()" aria-label="基準音A（442Hz）を鳴らす" class="pill" style="border:1px solid var(--border);background:transparent;display:flex;flex-direction:column;align-items:center;line-height:1.15;padding:2px 8px">
+              <span style="font-size:8px;font-weight:500;opacity:.7;line-height:1">基準音</span>A 442Hz
+            </button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <label for="bpmSlider" style="flex-shrink:0;font-size:11px;color:var(--dim)">テンポ ♩=</label>
+            <input id="bpmSlider" type="range" min="${TEMPO_MIN}" max="${TEMPO_MAX}" value="${S.bpm}" oninput="A.bpmSlider(this.value)" style="min-width:0;flex:1;accent-color:#9a3412" aria-label="テンポ（BPM）スライダー" />
+            <input id="bpmNum" aria-label="テンポ（BPM）" type="number" inputmode="numeric" value="${S.bpm}"
+              onfocus="A.bpmFocus(this)" oninput="A.bpmInput(this.value)" onblur="A.bpmBlur()" onkeydown="A.bpmKey(event)"
+              style="width:48px;flex-shrink:0;border-radius:6px;border:1px solid var(--border);background:var(--bg);padding:2px 4px;text-align:center;font-size:12px;font-weight:600" />
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="metroRow" class="metro-row" role="group" aria-label="メトロノーム" style="${S.dockFolded ? "display:none" : ""}">
+      <span style="flex-shrink:0;font-size:11px;font-weight:600;color:var(--dim)">刻み</span>
+      ${METRONOME_SUBDIVISIONS.map((s) => `<button type="button" data-sub="${s.value}" onclick="A.setSubdiv(${s.value})" aria-pressed="${S.metroSubdivision === s.value}" aria-label="刻みを${s.label}にする（${s.hint}）" class="pill metro-sub"></button>`).join("")}
+      <button type="button" id="tglMetro" onclick="A.toggleMetronome()" role="switch" aria-label="メトロノーム音" class="pill"></button>
+      <button type="button" id="tglCountIn" onclick="A.toggleCountIn()" role="switch" aria-label="カウントイン" class="pill"></button>
+      <button type="button" id="tglLoop" onclick="A.toggleLoop()" role="switch" aria-label="ループ" class="pill"></button>
+      <button type="button" id="metroOnlyBtn" onclick="A.toggleMetroOnly()" aria-pressed="false" aria-label="メトロノームのみで刻む" class="pill"></button>
+    </div>
+    <div id="kbWrap" style="margin-top:4px"></div>
+  </div>`;
+  buildKeyboard();
+  updateDock();
+}
+
+function toggleStyle(el, on) {
+  if (!el) return;
+  el.style.backgroundColor = on ? "var(--accent)" : "var(--surface-2)";
+  el.style.color = on ? "#fff" : "var(--text)";
+}
+function updateDock() {
+  const playBtn = $("playBtn");
+  if (!playBtn) return;
+  playBtn.innerHTML = S.isPlaying ? STOP_SVG : PLAY_SVG;
+  playBtn.disabled = S.notes.length === 0;
+  playBtn.setAttribute("aria-label", S.isPlaying ? "停止" : "最初から再生");
+  const st = $("dockStatus");
+  if (st) {
+    st.textContent = S.countInLeft != null
+      ? (S.playbackFrom > 0 ? `カウント ${S.countInLeft}・${S.playbackFrom + 1}音目から` : `カウント ${S.countInLeft}`)
+      : S.playingIndex != null ? `${S.playingIndex + 1}音目を再生中`
+      : S.isPlaying ? "再生中"
+      : S.isMetroOnly ? "メトロノーム中" : "再生";
+  }
+  updateMetroDots();
+  const del = $("dockDelete");
+  if (del) { del.disabled = S.selected == null; del.style.opacity = S.selected == null ? ".4" : ""; }
+  const pf = $("playFromBtn");
+  if (pf) {
+    const range = currentRange();
+    pf.textContent = range ? `▶ 選択範囲 ${range.lo + 1}〜${range.hi + 1}音目` : S.selected != null ? `▶ ${S.selected + 1}音目から再生` : "選択中から再生";
+    pf.disabled = S.selected == null || S.notes.length === 0;
+    pf.style.opacity = pf.disabled ? ".4" : "";
+    pf.style.backgroundColor = S.selected != null ? "var(--accent)" : "transparent";
+    pf.style.borderColor = S.selected != null ? "var(--accent)" : "var(--border)";
+    pf.style.color = S.selected != null ? "#fff" : "var(--text)";
+    pf.setAttribute("aria-label", range ? `選択範囲（${range.lo + 1}〜${range.hi + 1}音目）を再生` : S.selected != null ? `選択中の${S.selected + 1}音目から再生` : "音を選ぶと、その音から再生できます");
+  }
+  document.querySelectorAll(".metro-sub").forEach((b) => {
+    const v = Number(b.getAttribute("data-sub"));
+    const meta = METRONOME_SUBDIVISIONS.find((s) => s.value === v);
+    b.textContent = meta ? meta.short : "";
+    b.setAttribute("aria-pressed", String(S.metroSubdivision === v));
+    toggleStyle(b, S.metroSubdivision === v);
+  });
+  const tm = $("tglMetro");
+  if (tm) { tm.textContent = `メトロノーム音 ${S.metronome ? "ON" : "OFF"}`; tm.setAttribute("aria-checked", String(S.metronome)); toggleStyle(tm, S.metronome); tm.style.fontWeight = "500"; }
+  const tc = $("tglCountIn");
+  if (tc) { tc.textContent = `カウントイン ${S.countIn ? "ON" : "OFF"}`; tc.setAttribute("aria-checked", String(S.countIn)); toggleStyle(tc, S.countIn); tc.style.fontWeight = "500"; }
+  const tl = $("tglLoop");
+  if (tl) { tl.textContent = `ループ ${S.loop ? "ON" : "OFF"}`; tl.setAttribute("aria-checked", String(S.loop)); toggleStyle(tl, S.loop); tl.style.fontWeight = "500"; }
+  const mo = $("metroOnlyBtn");
+  if (mo) { mo.textContent = S.isMetroOnly ? "■ メトロノームのみ" : "▶ メトロノームのみ"; mo.setAttribute("aria-pressed", String(S.isMetroOnly)); toggleStyle(mo, S.isMetroOnly); }
+  const slider = $("bpmSlider");
+  if (slider && document.activeElement !== slider) slider.value = String(S.bpm);
+  const num = $("bpmNum");
+  if (num && S.bpmText == null && document.activeElement !== num) num.value = String(S.bpm);
+  renderNoticePos();
+}
+function updateMetroDots() {
+  const dots = $("metroDots");
+  if (!dots) return;
+  if (S.isMetroOnly && S.metroBeat != null) {
+    dots.style.display = "flex";
+    const n = Math.max(1, Math.round(perMeasure()));
+    dots.setAttribute("aria-label", `小節内 ${S.metroBeat + 1} 拍目`);
+    dots.innerHTML = Array.from({ length: n }, (_, i) => `<span class="metro-beat-dot" style="background:${i === S.metroBeat ? "var(--accent)" : "var(--border)"}"></span>`).join("");
+  } else {
+    dots.style.display = "none";
+    dots.innerHTML = "";
+  }
+}
+function renderNoticePos() {
+  if (!S.notice) return;
+  const el = $("notice");
+  const dock = $("dock");
+  el.style.bottom = (S.libraryOpen ? 16 : (dock ? dock.offsetHeight : 0) + 10) + "px";
+}
+
+/* ================= 鍵盤（KeyboardPanel の移植） ================= */
+let kbWrapW = 0;
+let kbCenteredFor = "";
+function buildKeyboard() {
+  const wrap = $("kbWrap");
+  if (!wrap) return;
+  const compact = S.rotated;
+  const visibleWhites = compact ? 18 : isWide() ? 15 : 11;
+  const whiteW = kbWrapW > 0 ? kbWrapW / visibleWhites : 36;
+  const KEY_H = compact ? 82 : 132;
+  const BLACK_H = compact ? 50 : 80;
+  const WHITE_HIT_TOP = Math.ceil(KEY_H / 2);
+  const blackW = Math.max(18, whiteW * 0.62);
+  const whites = [], blacks = [];
+  let whiteCount = 0;
+  for (let m = VIOLIN_MIN; m <= VIOLIN_MAX; m++) {
+    const pc = m % 12;
+    if ([1, 3, 6, 8, 10].includes(pc)) blacks.push({ midi: m, afterWhite: whiteCount });
+    else { whites.push(m); whiteCount++; }
+  }
+  const stringMark = { 55: "G線", 62: "D線", 69: "A線", 76: "E線" };
+  let html = `<div class="kb-scroll" id="kbScroll"><div class="kb-stage" style="width:${whites.length * whiteW}px;height:${KEY_H}px" role="group" aria-label="ピアノ鍵盤（バイオリン音域 G3からE8）">`;
+  whites.forEach((m, i) => {
+    html += `<div aria-hidden="true" class="kb-white-face" style="left:${i * whiteW}px;width:${whiteW}px;height:${KEY_H}px"></div>`;
+  });
+  whites.forEach((m, i) => {
+    html += `<button type="button" onclick="A.key(${m})" aria-label="${noteName(m, 0)}を追加" class="kb-white-hit" style="left:${i * whiteW}px;width:${whiteW}px;top:${WHITE_HIT_TOP}px;height:${KEY_H - WHITE_HIT_TOP}px">`
+      + (stringMark[m] ? `<span class="kb-string">${stringMark[m]}</span>` : "")
+      + `<span style="font-size:10px;font-weight:500">${solfege(m, 0)}</span><span style="font-size:9px;opacity:.7">${noteName(m, 0)}</span></button>`;
+  });
+  blacks.forEach(({ midi, afterWhite }) => {
+    html += `<button type="button" onclick="A.key(${midi})" aria-label="${noteName(midi, 0)}を追加" class="kb-black" style="left:${afterWhite * whiteW - blackW / 2}px;width:${blackW}px;height:${BLACK_H}px"></button>`;
+  });
+  html += `</div></div>`;
+  wrap.innerHTML = html;
+  // A4 が見える位置に寄せる（向きが変わったときも同じ音程を保つ）
+  const modeKey = `${compact ? "c" : isWide() ? "w" : "p"}:${Math.round(kbWrapW)}`;
+  if (kbCenteredFor !== modeKey && kbWrapW > 0) {
+    kbCenteredFor = modeKey;
+    const sc = $("kbScroll");
+    if (sc) {
+      let idx = 0;
+      for (let m = VIOLIN_MIN; m < 69; m++) if (![1, 3, 6, 8, 10].includes(m % 12)) idx++;
+      sc.scrollLeft = Math.max(0, idx * whiteW - sc.clientWidth / 2 + whiteW / 2);
+    }
+  }
+}
+
+/* ================= レイアウト（横向き90°回転） ================= */
+function applyLayout() {
+  const app = $("app");
+  if (S.rotated) {
+    app.classList.add("rotated");
+    app.style.width = (S.viewport.h > 0 ? S.viewport.h : window.innerHeight) + "px";
+    app.style.height = (S.viewport.w > 0 ? S.viewport.w : window.innerWidth) + "px";
+    app.style.left = (S.viewport.w > 0 ? S.viewport.w : window.innerWidth) + "px";
+    app.style.top = "0";
+    app.style.transform = "rotate(90deg)";
+    app.style.transformOrigin = "top left";
+  } else {
+    app.classList.remove("rotated");
+    app.style.width = ""; app.style.height = ""; app.style.left = ""; app.style.top = "";
+    app.style.transform = ""; app.style.transformOrigin = "";
+  }
+  app.classList.toggle("dense", isDense());
+  document.querySelectorAll(".container").forEach((c) => c.classList.toggle("wide", isWide()));
+  const di = $("dockInner");
+  if (di) di.classList.toggle("wide", isWide());
+}
+
+/* ================= アクション（HTML内の onclick から呼ばれる） ================= */
+window.A = {
+  selectNote: (i) => handleSelectNote(i),
+  toggleSec: (k) => toggleSec(k),
+  attachFile: (input) => { void attachImageFile(input.files?.[0]); input.value = ""; },
+  expandImage: () => { S.imageExpanded = true; renderViewer(); },
+  closeViewer: () => { S.imageExpanded = false; renderViewer(); },
+  removeImage: () => removeCurrentImage(),
+  setImageIndex: (i) => { S.imageIndex = i; renderScore(); renderViewer(); },
+  titleInput: (v) => { S.title = v; persistDraft(); scheduleAutosave(); },
+  save: () => saveAsNew(),
+  retrySave: () => retrySave(),
+  openLibrary: () => { S.libraryOpen = true; renderAll(); $("scroll").scrollTo({ top: 0 }); },
+  closeLibrary: () => { S.libraryOpen = false; renderAll(); },
+  newPiece: () => newPiece(),
+  newPieceFromLibrary: () => { S.libraryOpen = false; renderAll(); newPiece(); },
+  toggleShare: () => { S.showShare = !S.showShare; renderHead(); },
+  copyShare: () => { void copyShareText(); },
+  importShare: () => importShareText(),
+  shareImportInput: (v) => { S.shareImportText = v; const btn = document.querySelector('[onclick="A.importShare()"]'); if (btn) btn.disabled = v.trim() === ""; },
+  toggleRotated: () => {
+    S.rotated = !S.rotated;
+    try { window.localStorage.setItem(LS_ROTATED, S.rotated ? "1" : "0"); } catch {}
+    kbCenteredFor = "";
+    applyLayout();
+    renderDock();
+    renderAll();
+  },
+  setTimeSig: (label) => {
+    const found = TIME_SIGS.find((t) => t.label === label);
+    if (found) { S.tsNum = found.num; S.tsDen = found.den; afterEdit(); renderAll(); }
+  },
+  setKeySig: (v) => { S.keySig = parseInt(v, 10); afterEdit(); renderAll(); },
+  rangeDuration: (beats, triplet) => applyRangeDuration(beats, triplet),
+  deleteRange: () => deleteRange(),
+  clearRange: () => { S.rangeEnd = null; renderAll(); },
+  cancelPickRange: () => { S.pickingRangeEnd = false; renderAll(); },
+  startPickRange: () => { S.pickingRangeEnd = true; renderAll(); },
+  togglePhraseBreak: () => { const n = selectedNote(); if (n) updateSelected({ phraseBreak: !n.phraseBreak }); },
+  toggleTie: () => { const n = selectedNote(); if (n) updateSelected({ tieToNext: !n.tieToNext }); },
+  toggleSlurStart: () => { const n = selectedNote(); if (n) updateSelected({ slurStart: !n.slurStart }); },
+  toggleSlurEnd: () => { const n = selectedNote(); if (n) updateSelected({ slurEnd: !n.slurEnd }); },
+  setDuration: (beats, triplet) => { S.selDuration = beats; S.selTriplet = triplet; renderInput(); renderRest(); },
+  addRestWith: (beats) => addRestWith(beats),
+  addRest: () => addRest(),
+  undo: () => doUndo(),
+  clearAll: () => {
+    if (S.notes.length === 0) return;
+    if (S.isPlaying) stopPlayback();
+    const count = S.notes.length;
+    applyNotes([]);
+    S.selected = null;
+    renderAll();
+    showNotice(`すべての音（${count}音）を削除しました`, { undoLabel: "元に戻す", onUndo: () => doUndo() });
+  },
+  openPiece: (id) => { const p = piecesStore.find((x) => x.id === id); if (p) openPiece(p); },
+  deletePiece: (id) => { const p = piecesStore.find((x) => x.id === id); if (p) requestDeletePiece(p); },
+  toggleGroupIdx: (gi) => {
+    const g = window.__libGroups?.[gi];
+    if (!g) return;
+    if (S.closedGroups.has(g.work)) S.closedGroups.delete(g.work); else S.closedGroups.add(g.work);
+    renderLibrary();
+  },
+  toggleMovementIdx: (gi, mi) => {
+    const g = window.__libGroups?.[gi];
+    const m = g?.movements?.[mi];
+    if (!g || !m) return;
+    const key = `${g.work}\u0000${m.movement}`;
+    if (S.closedMovements.has(key)) S.closedMovements.delete(key); else S.closedMovements.add(key);
+    renderLibrary();
+  },
+  noticeUndo: () => { const f = S.notice?.onUndo; dismissNotice(); if (f) f(); },
+  dismissNotice: () => dismissNotice(),
+  confirmCancel: () => { S.confirmReq = null; renderConfirm(); },
+  confirmOk: () => { const a = S.confirmReq?.action; S.confirmReq = null; renderConfirm(); if (a) a(); },
+  dockPlay: () => { if (S.isPlaying) stopPlayback(); else startPlayback(0); },
+  dockDelete: () => deleteSelected(),
+  toggleDockFold: () => {
+    S.dockFolded = !S.dockFolded;
+    const rows = $("dockFoldRows"), metro = $("metroRow"), fold = $("dockFold");
+    if (rows) rows.style.display = S.dockFolded ? "none" : "";
+    if (metro) metro.style.display = S.dockFolded ? "none" : "";
+    if (fold) { fold.textContent = S.dockFolded ? "▸ ひらく" : "▾ たたむ"; fold.setAttribute("aria-expanded", String(!S.dockFolded)); }
+    renderNoticePos();
+  },
+  playFrom: () => playFromSelected(),
+  refA: () => player.preview(69, 1.1),
+  bpmSlider: (v) => {
+    S.bpm = parseInt(v, 10);
+    const num = $("bpmNum");
+    if (num && S.bpmText == null) num.value = String(S.bpm);
+    if (S.isMetroOnly) player.updateMetronomeOnly({ bpm: S.bpm, beatsPerMeasure: perMeasure(), subdivision: S.metroSubdivision });
+    persistDraft();
+    scheduleAutosave();
+  },
+  bpmFocus: (el) => { S.bpmText = String(S.bpm); el.value = S.bpmText; el.select(); },
+  bpmInput: (v) => { S.bpmText = v.replace(/[^0-9]/g, ""); const el = $("bpmNum"); if (el && el.value !== S.bpmText) el.value = S.bpmText; },
+  bpmBlur: () => {
+    if (S.bpmText == null) return;
+    const v = parseInt(S.bpmText, 10);
+    S.bpmText = null;
+    if (!Number.isNaN(v)) S.bpm = Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, v));
+    const el = $("bpmNum");
+    if (el) el.value = String(S.bpm);
+    if (S.isMetroOnly) player.updateMetronomeOnly({ bpm: S.bpm, beatsPerMeasure: perMeasure(), subdivision: S.metroSubdivision });
+    persistDraft();
+    scheduleAutosave();
+    updateDock();
+  },
+  bpmKey: (e) => { if (e.key === "Enter") e.target.blur(); },
+  setSubdiv: (v) => {
+    S.metroSubdivision = v;
+    if (S.isMetroOnly) player.updateMetronomeOnly({ bpm: S.bpm, beatsPerMeasure: perMeasure(), subdivision: v });
+    updateDock();
+  },
+  toggleMetronome: () => {
+    S.metronome = !S.metronome;
+    if (!S.metronome && S.isMetroOnly) stopMetroOnly();
+    updateDock();
+  },
+  toggleCountIn: () => { S.countIn = !S.countIn; updateDock(); },
+  toggleLoop: () => { S.loop = !S.loop; updateDock(); },
+  toggleMetroOnly: () => { if (S.isMetroOnly) stopMetroOnly(); else startMetroOnly(); },
+  key: (midi) => addNote(midi),
+};
+
+/* renderHead のフォーカス保持（タイトル入力・共有テキスト） */
+const _renderHeadBase = renderHead;
+renderHead = function () {
+  const ae = document.activeElement;
+  const fid = ae && ae.id ? ae.id : null;
+  const selStart = ae && typeof ae.selectionStart === "number" ? ae.selectionStart : null;
+  const selEnd = ae && typeof ae.selectionEnd === "number" ? ae.selectionEnd : null;
+  _renderHeadBase();
+  if (fid) {
+    const el = $(fid);
+    if (el && ae !== el) {
+      el.focus();
+      try { if (selStart != null) el.setSelectionRange(selStart, selEnd ?? selStart); } catch {}
+    }
+  }
+};
+
+/* ================= 初期化 ================= */
+function init() {
+  $("mainView").innerHTML = `
+    <section id="scoreSec" class="card" aria-label="元の楽譜" style="margin-top:8px"></section>
+    <div id="headBlock"></div>
+    <div id="settingsBlock"></div>
+    <section id="staffSec" class="staff-card" aria-label="五線譜"></section>
+    <section id="detailSec" class="card" aria-label="選択中の音" style="display:none"></section>
+    <section id="inputSec" class="card" aria-label="音符の入力"></section>
+    <section id="restSec" class="card" aria-label="休符の入力"></section>
+    <div style="height:24px"></div>`;
+  applyLayout();
+  renderDock();
+  renderAll();
+  // 鍵盤ラッパーの幅を測って鍵盤を組み直す
+  const kbHost = $("kbWrap");
+  if (kbHost && typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0]?.contentRect.width ?? 0;
+      if (w > 0 && Math.abs(w - kbWrapW) > 1) { kbWrapW = w; buildKeyboard(); }
+    });
+    ro.observe(kbHost);
+  }
+  window.addEventListener("resize", () => {
+    S.viewport = { w: window.innerWidth, h: window.innerHeight };
+    if (S.rotated) applyLayout();
+  });
+  const mq = window.matchMedia("(min-width: 768px)");
+  mq.addEventListener("change", (e) => { S.autoWide = e.matches; kbCenteredFor = ""; applyLayout(); renderDock(); renderAll(); });
+  window.addEventListener("pagehide", () => player.stop());
+}
+init();
+</script>
+</body>
+</html>
