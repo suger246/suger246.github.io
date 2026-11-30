@@ -589,6 +589,8 @@ class PlayerEngine {
     this.metroOnlyNextTime = 0;
     this.metroOnlyIndex = 0;
     this.metroScheduled = new Set();
+    this.previewBus = null;
+    this.previewVoice = null;
   }
   ensureCtx() {
     if (!this.ctx) {
@@ -597,16 +599,41 @@ class PlayerEngine {
       this.master = this.ctx.createGain();
       this.master.gain.value = 0.9;
       this.master.connect(this.ctx.destination);
+      this.previewBus = this.ctx.createGain();
+      this.previewBus.gain.value = 1;
+      this.previewBus.connect(this.master);
     }
     if (this.ctx.state === "suspended") void this.ctx.resume();
     return this.ctx;
   }
-  preview(midi, seconds = 0.7) {
+  /* 入力時プレビュー専用の再生。前のプレビューは鳴り終わりを待たずに
+     即座に止めてから新しい音を鳴らす（単音切り替え）。プレビューは
+     専用バス（previewBus）を通るので、フレーズ再生の音や master の
+     音量操作とは切り離されており、入力をブロックしない。 */
+  preview(midi, seconds = 0.35) {
     const ctx = this.ensureCtx();
     if (!this.master) return;
-    this.tone(midiToFreq(midi), ctx.currentTime + 0.01, seconds, 0.5);
+    if (!this.previewBus) {
+      this.previewBus = ctx.createGain();
+      this.previewBus.gain.value = 1;
+      this.previewBus.connect(this.master);
+    }
+    this.stopPreview();
+    const dur = Math.min(Math.max(typeof seconds === "number" ? seconds : 0.35, 0.08), 1.2);
+    this.previewVoice = this.tone(midiToFreq(midi), ctx.currentTime + 0.005, dur, 0.5, this.previewBus);
   }
-  tone(freq, start, durSec, vol) {
+  stopPreview() {
+    const voice = this.previewVoice;
+    this.previewVoice = null;
+    if (!voice || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    try {
+      voice.gain.gain.cancelScheduledValues(now);
+      voice.gain.gain.setTargetAtTime(0.0001, now, 0.012);
+    } catch (e) {}
+    voice.stop(now + 0.06);
+  }
+  tone(freq, start, durSec, vol, dest) {
     const ctx = this.ctx, master = this.master;
     if (!ctx || !master) return;
     const osc = ctx.createOscillator();
@@ -645,7 +672,7 @@ class PlayerEngine {
     osc2.connect(g2);
     g2.connect(filter);
     filter.connect(gain);
-    gain.connect(master);
+    gain.connect(dest || master);
     osc.start(start);
     osc2.start(start);
     lfo.start(start);
@@ -653,6 +680,7 @@ class PlayerEngine {
     osc.stop(stopAt);
     osc2.stop(stopAt);
     lfo.stop(stopAt);
+    return { gain, stop: (when) => { try { osc.stop(when); } catch (e) {} try { osc2.stop(when); } catch (e) {} try { lfo.stop(when); } catch (e) {} } };
   }
   click(start, accent) {
     const ctx = this.ctx, master = this.master;
@@ -672,6 +700,7 @@ class PlayerEngine {
     osc.stop(start + dur + 0.015);
   }
   play(notes, opts) {
+    this.stopPreview();
     this.stopMetronomeOnlyInternal();
     this.stopInternal(false);
     const ctx = this.ensureCtx();
@@ -836,6 +865,7 @@ class PlayerEngine {
   }
   stop() { this.stopMetronomeOnlyInternal(); this.stopInternal(true); }
   stopInternal(notify) {
+    this.stopPreview();
     if (this.timer != null) { window.clearInterval(this.timer); this.timer = null; }
     this.playing = false;
     this.events = [];
@@ -1433,11 +1463,17 @@ function placeItem(item) {
   applyNotes([...S.notes.slice(0, idx), item, ...S.notes.slice(idx)]);
   S.selected = idx;
 }
+/* 入力時の確認音の長さ（秒）。選んだ音符の長さやテンポとは無関係の固定値。
+   確認音が長いと「鳴り終わるまで次が入れない」ように感じるため短くする。 */
+const INPUT_PREVIEW_SEC = 0.35;
 function addNote(midi) {
   if (S.isPlaying) stopPlayback();
+  const prevNotes = S.notes;
   placeItem({ midi, beats: S.selDuration, isRest: false, ...(S.selTriplet ? { triplet: true } : {}) });
-  player.preview(midi);
   renderAll();
+  /* 音符の登録と描画を先に完了させてから確認音を鳴らす。確認音の再生状態が
+     次の入力をブロックすることはない（プレビュー側も単音切り替えで即応する）。 */
+  if (S.notes !== prevNotes) { try { player.preview(midi, INPUT_PREVIEW_SEC); } catch (e) {} }
 }
 function addRest() {
   if (S.isPlaying) stopPlayback();
@@ -1498,15 +1534,15 @@ function handleSelectNote(index) {
     S.rangeEnd = index;
     S.pickingRangeEnd = false;
     const n = S.notes[index];
-    if (!S.isPlaying && n && !n.isRest && n.midi != null) player.preview(n.midi, 0.8);
     renderAll();
+    if (!S.isPlaying && n && !n.isRest && n.midi != null) { try { player.preview(n.midi, INPUT_PREVIEW_SEC); } catch (e) {} }
     return;
   }
   S.selected = index;
   S.rangeEnd = null;
   const n = S.notes[index];
-  if (!S.isPlaying && n && !n.isRest && n.midi != null) player.preview(n.midi, 0.8);
   renderAll();
+  if (!S.isPlaying && n && !n.isRest && n.midi != null) { try { player.preview(n.midi, INPUT_PREVIEW_SEC); } catch (e) {} }
 }
 
 /* ---- 再生コントロール ---- */
@@ -2608,7 +2644,7 @@ init();
     if (allowClick && allowClick.has(el)) return; /* pointerdown からのプログラム実行分は通す */
     var k = actKey(el);
     var at = lastAct[k];
-    if (k && at && Date.now() - at < 1000) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (k && at && Date.now() - at < 500) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
   document.addEventListener("pointerdown", function (e) {
