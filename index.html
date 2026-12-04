@@ -259,10 +259,17 @@ const TRIPLET_DURATIONS = [
 { beats: 1 / 3, label: "8分三連符", short: "8三", triplet: true},
 { beats: 1 / 6, label: "16分三連符", short: "16三", triplet: true},
 ];
+/* 6連符：6つで通常4つ分（三連符と同じ2/3の比率）。16分6連符は6つで1拍、各音1/6拍。 */
+const SEXTUPLET_DURATIONS = [
+{ beats: 2 / 3, label: "4分6連符", short: "4六", sextuplet: true},
+{ beats: 1 / 3, label: "8分6連符", short: "8六", sextuplet: true},
+{ beats: 1 / 6, label: "16分6連符", short: "16六", sextuplet: true},
+{ beats: 1 / 12, label: "32分6連符", short: "32六", sextuplet: true},
+];
 const TRIPLET_BEATS = [4 / 3, 2 / 3, 1 / 3, 1 / 6, 1 / 12];
 function approxBeats(a, b) { return Math.abs(a - b) < 0.001;}
 function isTripletBeats(beats) { return TRIPLET_BEATS.some((b) => approxBeats(beats, b));}
-function writtenBeatsOf(note) { return note.triplet? note.beats * 1.5: note.beats;}
+function writtenBeatsOf(note) { return note.triplet || note.sextuplet? note.beats * 1.5: note.beats;}
 function dotCount(beats) {
 if (beats === 1.75 || beats === 0.875 || beats === 0.4375) return 2;
 if ([3, 1.5, 0.75, 0.375, 0.1875].includes(beats)) return 1;
@@ -274,11 +281,19 @@ if (beats > 0.4375) return 1;
 if (beats > 0.1875) return 2;
 return 3;
 }
-function durationLabel(beats, triplet = false) {
+function durationLabel(beats, triplet = false, sextuplet = false) {
+if (sextuplet) return SEXTUPLET_DURATIONS.find((d) => approxBeats(d.beats, beats))?.label?? "6連符";
 if (triplet) return TRIPLET_DURATIONS.find((d) => approxBeats(d.beats, beats))?.label?? "三連符";
 return DURATIONS.find((d) => d.beats === beats)?.label?? `${beats}拍`;
 }
-function beatsText(beats, triplet = false) {
+function beatsText(beats, triplet = false, sextuplet = false) {
+if (sextuplet) {
+if (approxBeats(beats, 2 / 3)) return "4分6連符（2/3拍）";
+if (approxBeats(beats, 1 / 3)) return "8分6連符（1/3拍）";
+if (approxBeats(beats, 1 / 6)) return "16分6連符（1/6拍）";
+if (approxBeats(beats, 1 / 12)) return "32分6連符（1/12拍）";
+return `6連符（${Math.round(beats * 100) / 100}拍）`;
+}
 if (triplet) {
 if (approxBeats(beats, 4 / 3)) return "2分三連符（1と1/3拍）";
 if (approxBeats(beats, 2 / 3)) return "4分三連符（2/3拍）";
@@ -325,11 +340,12 @@ const tokens = text.split(/[\s,、]+/).filter(Boolean);
 let pendingSlurStart = false;
 let pendingPhraseBreak = false;
 let inTriplet = false;
-const convertBeats = (raw, tripletGroup) => {
+let inSextuplet = false;
+const convertBeats = (raw, group) => {
 const safe = Number.isFinite(raw) && raw > 0? raw: 1;
-if (tripletGroup) return { beats: snapToPlain(safe) * (2 / 3), triplet: true};
+if (group) return { beats: snapToPlain(safe) * (2 / 3), triplet: group === "triplet", sextuplet: group === "sextuplet"};
 const beats = snapToAllowed(safe);
-return { beats, triplet: isTripletBeats(beats)};
+return { beats, triplet: isTripletBeats(beats), sextuplet: false};
 };
 for (const rawToken of tokens) {
 if (rawToken === "|" || rawToken === "｜") { pendingPhraseBreak = true; continue;}
@@ -341,12 +357,16 @@ continue;
 }
 if (rawToken === "{" || rawToken === "｛") { inTriplet = true; continue;}
 if (rawToken === "}" || rawToken === "｝") { inTriplet = false; continue;}
+if (rawToken === "[" || rawToken === "［") { inSextuplet = true; continue;}
+if (rawToken === "]" || rawToken === "］") { inSextuplet = false; continue;}
 let token = rawToken;
 let slurStart = pendingSlurStart; pendingSlurStart = false;
 let phraseBreak = pendingPhraseBreak; pendingPhraseBreak = false;
 let slurEnd = false, tieToNext = false;
 let tripletGroup = inTriplet, closesTriplet = false;
+let sextupletGroup = inSextuplet, closesSextuplet = false;
 if (token.startsWith("{") || token.startsWith("｛")) { tripletGroup = true; inTriplet = true; token = token.slice(1);}
+if (token.startsWith("[") || token.startsWith("［")) { sextupletGroup = true; inSextuplet = true; token = token.slice(1);}
 if (token.startsWith("|") || token.startsWith("｜")) { phraseBreak = true; token = token.slice(1);}
 if (token.startsWith("(")) { slurStart = true; token = token.slice(1);}
 if (token.startsWith("|") || token.startsWith("｜")) { phraseBreak = true; token = token.slice(1);}
@@ -354,6 +374,7 @@ if (token.endsWith(")")) { slurEnd = true; token = token.slice(0, -1);}
 if (token.endsWith("~")) { tieToNext = true; token = token.slice(0, -1);}
 if (token.endsWith(")")) { slurEnd = true; token = token.slice(0, -1);}
 if (token.endsWith("}") || token.endsWith("｝")) { tripletGroup = true; closesTriplet = true; token = token.slice(0, -1);}
+if (token.endsWith("]") || token.endsWith("］")) { sextupletGroup = true; closesSextuplet = true; token = token.slice(0, -1);}
 const flags = {
 ...(tieToNext? { tieToNext: true}: {}),
 ...(slurStart? { slurStart: true}: {}),
@@ -363,15 +384,17 @@ const flags = {
 if (/^(R|REST|休)$/i.test(token) || /^R:([0-9.]+)$/i.test(token) || /^休:([0-9.]+)$/.test(token)) {
 const m = token.match(/:([0-9.]+)$/);
 const rawBeats = m?.[1]? parseFloat(m[1]): 1;
-const conv = convertBeats(rawBeats, tripletGroup);
+const conv = convertBeats(rawBeats, sextupletGroup ? "sextuplet" : tripletGroup ? "triplet" : null);
 notes.push({
 midi: null, beats: conv.beats, isRest: true,
 ...(conv.triplet? { triplet: true}: {}),
+...(conv.sextuplet? { sextuplet: true}: {}),
 ...(slurStart? { slurStart: true}: {}),
 ...(slurEnd? { slurEnd: true}: {}),
 ...(phraseBreak? { phraseBreak: true}: {}),
 });
 if (closesTriplet) inTriplet = false;
+if (closesSextuplet) inSextuplet = false;
 continue;
 }
 const sm = token.match(SOLFEGE_RE);
@@ -380,10 +403,11 @@ const letter = SOLFEGE_TO_LETTER[sm[1]?? "ド"]?? "C";
 const acc = sm[2] === "#" || sm[2] === "♯"? 1: sm[2] === "b" || sm[2] === "♭"? -1: 0;
 const octave = sm[3]? parseInt(sm[3], 10): 4;
 const rawBeats = sm[4]? parseFloat(sm[4]): 1;
-const conv = convertBeats(rawBeats, tripletGroup);
+const conv = convertBeats(rawBeats, sextupletGroup ? "sextuplet" : tripletGroup ? "triplet" : null);
 const midi = (octave + 1) * 12 + (NATURAL_MIDI[letter]?? 0) + acc;
-notes.push({ midi, beats: conv.beats, isRest: false,...flags,...(conv.triplet? { triplet: true}: {})});
+notes.push({ midi, beats: conv.beats, isRest: false,...flags,...(conv.triplet? { triplet: true}: {}),...(conv.sextuplet? { sextuplet: true}: {})});
 if (closesTriplet) inTriplet = false;
+if (closesSextuplet) inSextuplet = false;
 continue;
 }
 const m = token.match(TOKEN_RE);
@@ -392,13 +416,15 @@ const letter = (m[1]?? "C").toUpperCase();
 const acc = m[2] === "#" || m[2] === "♯"? 1: m[2] === "b" || m[2] === "♭"? -1: 0;
 const octave = m[3]? parseInt(m[3], 10): 4;
 const rawBeats = m[4]? parseFloat(m[4]): 1;
-const conv = convertBeats(rawBeats, tripletGroup);
+const conv = convertBeats(rawBeats, sextupletGroup ? "sextuplet" : tripletGroup ? "triplet" : null);
 const midi = (octave + 1) * 12 + (NATURAL_MIDI[letter]?? 0) + acc;
-notes.push({ midi, beats: conv.beats, isRest: false,...flags,...(conv.triplet? { triplet: true}: {})});
+notes.push({ midi, beats: conv.beats, isRest: false,...flags,...(conv.triplet? { triplet: true}: {}),...(conv.sextuplet? { sextuplet: true}: {})});
 if (closesTriplet) inTriplet = false;
+if (closesSextuplet) inSextuplet = false;
 continue;
 }
 if (closesTriplet) inTriplet = false;
+if (closesSextuplet) inSextuplet = false;
 errors.push(rawToken);
 }
 return { notes, errors};
@@ -431,7 +457,7 @@ function beatsPerMeasure(num, den) { return num * (4 / den);}
 
 function trimBeats(n) { return String(Math.round(n * 10000) / 10000);}
 function shareToken(note) {
-const beats = note.triplet? note.beats * 1.5: note.beats;
+const beats = note.triplet || note.sextuplet? note.beats * 1.5: note.beats;
 const suffix = beats === 1? "": `:${trimBeats(beats)}`;
 let core;
 if (note.isRest || note.midi == null) core = `R${suffix}`;
@@ -453,6 +479,11 @@ if (note.triplet) {
 const run = [];
 while (i < notes.length && notes[i]?.triplet) { const n = notes[i]; if (!n) break; run.push(n); i++;}
 line.push("{",...run.map(shareToken), "}");
+cursor += run.reduce((s, n) => s + n.beats, 0);
+} else if (note.sextuplet) {
+const run = [];
+while (i < notes.length && notes[i]?.sextuplet) { const n = notes[i]; if (!n) break; run.push(n); i++;}
+line.push("[",...run.map(shareToken), "]");
 cursor += run.reduce((s, n) => s + n.beats, 0);
 } else {
 line.push(shareToken(note));
@@ -1082,30 +1113,41 @@ function buildStaffSvg(o) {
     laidMeasures.forEach(({ measure, mx, mw, noteLefts, noteXs }, mi) => {
       svg += "<g>";
       if (mi > 0) svg += `<line x1="${mx}" x2="${mx}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.2" opacity="0.8"/>`;
-      // 三連符の「3」
-      const tripletLabels = [];
+      // 三連符の「3」・6連符の「6」
+      const tupletLabels = [];
       {
         let run = [];
+        let runKind = null;
         const flushRun = () => {
-          for (let s = 0; s < run.length; s += 3) {
-            const group = run.slice(s, s + 3);
-            const firstNi = group[0], lastNi = group[group.length - 1];
-            if (firstNi == null || lastNi == null) continue;
-            const x1 = noteXs[firstNi] ?? mx + 20;
-            const x2 = noteXs[lastNi] ?? x1;
-            let top = stepToY(38, rowTop, compact) - 12;
-            for (const ni of group) {
-              const entry = measure.notes[ni];
-              if (!entry || entry.note.isRest || entry.note.midi == null) continue;
-              const st = staffStep(entry.note.midi, keySig);
-              const ny = stepToY(st.step, rowTop, compact);
-              top = Math.min(top, st.step < 34 ? ny - (compact ? 34 : 44) : ny - 8);
+          if (runKind) {
+            const size = runKind === "sextuplet" ? 6 : 3;
+            const text = runKind === "sextuplet" ? "6" : "3";
+            for (let s = 0; s < run.length; s += size) {
+              const group = run.slice(s, s + size);
+              const firstNi = group[0], lastNi = group[group.length - 1];
+              if (firstNi == null || lastNi == null) continue;
+              const x1 = noteXs[firstNi] ?? mx + 20;
+              const x2 = noteXs[lastNi] ?? x1;
+              let top = stepToY(38, rowTop, compact) - 12;
+              for (const ni of group) {
+                const entry = measure.notes[ni];
+                if (!entry || entry.note.isRest || entry.note.midi == null) continue;
+                const st = staffStep(entry.note.midi, keySig);
+                const ny = stepToY(st.step, rowTop, compact);
+                top = Math.min(top, st.step < 34 ? ny - (compact ? 34 : 44) : ny - 8);
+              }
+              tupletLabels.push({ x: (x1 + x2) / 2, y: Math.max(top - 2, rowTop + 13), text });
             }
-            tripletLabels.push({ x: (x1 + x2) / 2, y: Math.max(top - 2, rowTop + 13) });
           }
           run = [];
+          runKind = null;
         };
-        measure.notes.forEach(({ note }, ni) => { if (note.triplet) run.push(ni); else flushRun(); });
+        measure.notes.forEach(({ note }, ni) => {
+          const kind = note.sextuplet ? "sextuplet" : note.triplet ? "triplet" : null;
+          if (kind && kind === runKind) run.push(ni);
+          else if (kind) { flushRun(); runKind = kind; run = [ni]; }
+          else flushRun();
+        });
         flushRun();
       }
       measure.notes.forEach(({ note, index }, ni) => {
@@ -1128,12 +1170,12 @@ function buildStaffSvg(o) {
           svg += `<rect x="${x - 15}" y="${rowTop + STAFF_TOP_USED - (compact ? 44 : 58)}" width="30" height="${compact ? 100 : 128}" rx="8" fill="#b45309" opacity="0.22"/>`;
         }
         if (note.isRest || note.midi == null) svg += restGlyphSvg(writtenBeatsOf(note), x, rowTop, compact);
-        else svg += noteGlyphSvg(note.midi, note.beats, !!note.triplet, x, rowTop, keySig, compact);
+        else svg += noteGlyphSvg(note.midi, note.beats, !!(note.triplet || note.sextuplet), x, rowTop, keySig, compact);
         svg += `<text x="${x}" y="${rowTop + STAFF_TOP_USED + (compact ? 52 : 66)}" text-anchor="middle" font-size="${compact ? 10.5 : 11.5}" fill="${isPlaying || isSelected ? color : inRange ? "#b45309" : "#8a7a63"}" font-weight="${isPlaying || isSelected || inRange ? 700 : 400}">${note.isRest || note.midi == null ? "休" : esc(solfege(note.midi, keySig))}</text>`;
         svg += "</g>";
       });
-      for (const t of tripletLabels) {
-        svg += `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-size="14" font-style="italic" font-weight="700" class="font-score" fill="#9a3412">3</text>`;
+      for (const t of tupletLabels) {
+        svg += `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-size="14" font-style="italic" font-weight="700" class="font-score" fill="#9a3412">${t.text}</text>`;
       }
       if (measure.beats < perMeasure - 0.001) {
         svg += `<text x="${mx + mw - 6}" y="${rowTop + STAFF_TOP_USED - (compact ? 40 : 52)}" text-anchor="end" font-size="10.5" fill="#b09a7d">あと${trimNum(perMeasure - measure.beats)}拍</text>`;
@@ -1250,6 +1292,7 @@ const S = {
   closedSecs: {},
   selDuration: 1,
   selTriplet: false,
+  selSextuplet: false,
   inputMode: "insertAfter",
   libraryOpen: false,
   closedGroups: new Set(),
@@ -1469,7 +1512,7 @@ const INPUT_PREVIEW_SEC = 0.35;
 function addNote(midi) {
   if (S.isPlaying) stopPlayback();
   const prevNotes = S.notes;
-  placeItem({ midi, beats: S.selDuration, isRest: false, ...(S.selTriplet ? { triplet: true } : {}) });
+  placeItem({ midi, beats: S.selDuration, isRest: false, ...(S.selTriplet ? { triplet: true } : S.selSextuplet ? { sextuplet: true } : {}) });
   renderAll();
   /* 音符の登録と描画を先に完了させてから確認音を鳴らす。確認音の再生状態が
      次の入力をブロックすることはない（プレビュー側も単音切り替えで即応する）。 */
@@ -1477,20 +1520,16 @@ function addNote(midi) {
 }
 function addRest() {
   if (S.isPlaying) stopPlayback();
-  placeItem({ midi: null, beats: S.selDuration, isRest: true, ...(S.selTriplet ? { triplet: true } : {}) });
+  placeItem({ midi: null, beats: S.selDuration, isRest: true, ...(S.selTriplet ? { triplet: true } : S.selSextuplet ? { sextuplet: true } : {}) });
   renderAll();
 }
 function addRestWith(beats) {
   if (S.isPlaying) stopPlayback();
-  if (S.selTriplet) {
-    const sounding = beats * (2 / 3);
-    placeItem({ midi: null, beats: sounding, isRest: true, triplet: true });
-    S.selDuration = sounding;
-    renderAll();
-    return;
-  }
+  /* 休符グリッドのボタンは、ボタンに書かれた通りの普通の休符をそのまま入れる。
+     三連符・6連符を選んでいる最中でも変換しないし、長さの選択状態も変えない。
+     三連符・6連符の休符は、長さボタンを選んでから「選んだ長さで休符を追加」
+     （addRest）でのみ入るようにし、経路を混ぜない。 */
   placeItem({ midi: null, beats, isRest: true });
-  S.selDuration = beats;
   renderAll();
 }
 function updateSelected(patch) {
@@ -1510,10 +1549,10 @@ function deleteSelected() {
   renderAll();
   showNotice("音を削除しました", { undoLabel: "元に戻す", onUndo: () => doUndo() });
 }
-function applyRangeDuration(beats, triplet) {
+function applyRangeDuration(beats, kind) {
   const range = currentRange();
   if (!range) return;
-  applyNotes(S.notes.map((n, i) => (i >= range.lo && i <= range.hi ? { ...n, beats, triplet: triplet ? true : undefined } : n)));
+  applyNotes(S.notes.map((n, i) => (i >= range.lo && i <= range.hi ? { ...n, beats, triplet: kind === 1 ? true : undefined, sextuplet: kind === 2 ? true : undefined } : n)));
   renderAll();
 }
 function deleteRange() {
@@ -2041,9 +2080,11 @@ function renderDetail() {
   const closed = !!S.closedSecs.detail;
   const durBtns = DURATIONS.map((d) =>
     (DURATION_BREAK_BEFORE.has(d.beats) ? `<div class="row-break" aria-hidden="true"></div>` : "")
-    + `<button type="button" onclick="A.rangeDuration(${d.beats},false)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
+    + `<button type="button" onclick="A.rangeDuration(${d.beats},0)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
   const tripBtns = TRIPLET_DURATIONS.map((d) =>
-    `<button type="button" onclick="A.rangeDuration(${d.beats},true)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
+    `<button type="button" onclick="A.rangeDuration(${d.beats},1)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
+  const sextBtns = SEXTUPLET_DURATIONS.map((d) =>
+    `<button type="button" onclick="A.rangeDuration(${d.beats},2)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
   el.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px">
       <span style="font-size:12px;color:var(--dim)">${S.selected + 1}音目</span>
@@ -2061,6 +2102,8 @@ function renderDetail() {
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">${durBtns}</div>
       <span style="margin-top:6px;display:block;font-size:12px;color:#92400e">三連符にまとめて変更：</span>
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">${tripBtns}</div>
+      <span style="margin-top:6px;display:block;font-size:12px;color:#92400e">6連符にまとめて変更：</span>
+      <div style="margin-top:4px;display:flex;flex-wrap:wrap;gap:6px">${sextBtns}</div>
     </div>` : ""}
     <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:6px" role="group" aria-label="範囲選択（まとめて変更）">
       <span style="font-size:12px;color:var(--dim)">範囲：</span>
@@ -2092,9 +2135,11 @@ function renderInput() {
   const closed = !!S.closedSecs.input;
   const durBtns = DURATIONS.map((d) =>
     (DURATION_BREAK_BEFORE.has(d.beats) ? `<div class="row-break" aria-hidden="true"></div>` : "")
-    + `<button type="button" onclick="A.setDuration(${d.beats},false)" aria-label="追加する長さを${d.label}にする" aria-pressed="${!S.selTriplet && S.selDuration === d.beats}" class="len-btn ${!S.selTriplet && S.selDuration === d.beats ? "on" : ""}">${d.label}</button>`).join("");
+    + `<button type="button" onclick="A.setDuration(${d.beats},0)" aria-label="追加する長さを${d.label}にする" aria-pressed="${!S.selTriplet && !S.selSextuplet && S.selDuration === d.beats}" class="len-btn ${!S.selTriplet && !S.selSextuplet && S.selDuration === d.beats ? "on" : ""}">${d.label}</button>`).join("");
   const tripBtns = TRIPLET_DURATIONS.map((d) =>
-    `<button type="button" onclick="A.setDuration(${d.beats},true)" aria-label="追加する長さを${d.label}にする" aria-pressed="${S.selTriplet && approxBeats(S.selDuration, d.beats)}" class="len-btn ${S.selTriplet && approxBeats(S.selDuration, d.beats) ? "on" : ""}">${d.label}</button>`).join("");
+    `<button type="button" onclick="A.setDuration(${d.beats},1)" aria-label="追加する長さを${d.label}にする" aria-pressed="${S.selTriplet && approxBeats(S.selDuration, d.beats)}" class="len-btn ${S.selTriplet && approxBeats(S.selDuration, d.beats) ? "on" : ""}">${d.label}</button>`).join("");
+  const sextBtns = SEXTUPLET_DURATIONS.map((d) =>
+    `<button type="button" onclick="A.setDuration(${d.beats},2)" aria-label="追加する長さを${d.label}にする" aria-pressed="${S.selSextuplet && approxBeats(S.selDuration, d.beats)}" class="len-btn ${S.selSextuplet && approxBeats(S.selDuration, d.beats) ? "on" : ""}">${d.label}</button>`).join("");
   el.innerHTML = `
     <div class="sec-head">
       <span class="sec-title">入力：音符の長さ</span>
@@ -2107,6 +2152,8 @@ function renderInput() {
         ${durBtns}
         <div class="row-break" aria-hidden="true"></div>
         ${tripBtns}
+        <div class="row-break" aria-hidden="true"></div>
+        ${sextBtns}
       </div>
     </div>`}`;
 }
@@ -2126,7 +2173,7 @@ function renderRest() {
         ${REST_OPTIONS.map((r) => `<button type="button" onclick="A.addRestWith(${r.beats})" aria-label="${r.label}を追加" class="rest-btn"><span class="glyph font-music" aria-hidden="true">${r.glyph}</span>${r.label}</button>`).join("")}
       </div>
       <div style="margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:${isDense() ? 4 : 6}px">
-        <button type="button" onclick="A.addRest()" class="len-btn" style="border:1px solid var(--border);background:transparent">選んだ長さで休符を追加${S.selTriplet ? "（三連符）" : ""}</button>
+        <button type="button" onclick="A.addRest()" class="len-btn" style="border:1px solid var(--border);background:transparent">選んだ長さで休符を追加${S.selTriplet ? "（三連符）" : S.selSextuplet ? "（6連符）" : ""}</button>
         <button type="button" onclick="A.undo()" ${undoStack.length === 0 ? "disabled" : ""} class="len-btn" style="border:1px solid var(--border);background:transparent;${undoStack.length === 0 ? "opacity:.4" : ""}">元に戻す</button>
         <button type="button" onclick="A.clearAll()" ${S.notes.length === 0 ? "disabled" : ""} class="len-btn" style="border:1px solid var(--border);background:transparent;${S.notes.length === 0 ? "opacity:.4" : ""}">全消去</button>
       </div>
@@ -2453,7 +2500,7 @@ window.A = {
     if (found) { S.tsNum = found.num; S.tsDen = found.den; afterEdit(); renderAll(); }
   },
   setKeySig: (v) => { S.keySig = parseInt(v, 10); afterEdit(); renderAll(); },
-  rangeDuration: (beats, triplet) => applyRangeDuration(beats, triplet),
+  rangeDuration: (beats, kind) => applyRangeDuration(beats, kind),
   deleteRange: () => deleteRange(),
   clearRange: () => { S.rangeEnd = null; renderAll(); },
   cancelPickRange: () => { S.pickingRangeEnd = false; renderAll(); },
@@ -2462,7 +2509,7 @@ window.A = {
   toggleTie: () => { const n = selectedNote(); if (n) updateSelected({ tieToNext: !n.tieToNext }); },
   toggleSlurStart: () => { const n = selectedNote(); if (n) updateSelected({ slurStart: !n.slurStart }); },
   toggleSlurEnd: () => { const n = selectedNote(); if (n) updateSelected({ slurEnd: !n.slurEnd }); },
-  setDuration: (beats, triplet) => { S.selDuration = beats; S.selTriplet = triplet; renderInput(); renderRest(); },
+  setDuration: (beats, kind) => { S.selDuration = beats; S.selTriplet = kind === 1; S.selSextuplet = kind === 2; renderInput(); renderRest(); },
   addRestWith: (beats) => addRestWith(beats),
   addRest: () => addRest(),
   undo: () => doUndo(),
