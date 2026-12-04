@@ -516,7 +516,7 @@ if (line === "" || line === "---" || line.startsWith("【")) continue;
 const title = line.match(/^タイトル[:：]\s*(.+)$/);
 if (title?.[1]) { out.title = title[1].trim(); continue;}
 const bpm = line.match(/^テンポ[:：]\s*(\d+)/);
-if (bpm?.[1]) { out.bpm = Math.min(180, Math.max(20, parseInt(bpm[1], 10))); continue;}
+if (bpm?.[1]) { out.bpm = Math.min(180, Math.max(10, parseInt(bpm[1], 10))); continue;}
 const ts = line.match(/^拍子[:：]\s*(\d+)\s*\/\s*(\d+)/);
 if (ts?.[1] && ts[2]) {
 const num = parseInt(ts[1], 10), den = parseInt(ts[2], 10);
@@ -1225,7 +1225,7 @@ function buildStaffSvg(o) {
    曲の保存・自動保存・下書き復元・写真の保持はすべて端末内で行う。 */
 const VIOLIN_MIN = 55; // G3
 const VIOLIN_MAX = 112; // E8
-const TEMPO_MIN = 20;
+const TEMPO_MIN = 10;
 const TEMPO_MAX = 180;
 const MAX_NOTES = 500;
 const DURATION_BREAK_BEFORE = new Set([1, 0.5, 0.25, 0.125]);
@@ -2652,7 +2652,10 @@ init();
 /* iOS（Safari / Muse アプリ内ブラウザ等の WKWebView）ダブルタップズーム対策。
    touch-action: manipulation だけでは WebView でズームが止まらないため、
    JavaScript で強く止める：
-   1) 鍵盤は pointerdown で即発火（click を待たない）ので、速い連打でも音が欠けない。
+   1) 鍵盤は「タップ＝入力／ドラッグ＝スクロール」を指の動きで判別する。
+      pointerdown では入力せず保留し、指が 10px 以上動いたらスクロールとみなして
+      取り消す（音は鳴らず、譜面の選択＝カーソルも動かない）。動かずに指を離した
+      ときだけ、その時点で音を入れる。click を待たないので速い連打でも欠けない。
       他の主要ボタン・五線譜の音符もタッチ時は pointerdown で先に実行する。
    2) document の touchend を監視し、前回から 350ms 以内の連続タップは
       preventDefault してダブルタップズーム（と click の発生自体）を止める。
@@ -2694,18 +2697,24 @@ init();
     if (k && at && Date.now() - at < 500) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
+  /* 鍵盤の保留中の押下（pointerId → { midi, x, y, moved }）。
+     pointerdown で即入力すると、鍵盤を横スクロールしようと触れただけで
+     音が鳴り、譜面のカーソル（選択中の音）が飛んでしまうため、指を離すまで
+     保留し、途中で指が動いたらスクロールとみなして取り消す。 */
+  var pendingKeys = {};
+  var KEY_DRAG_PX = 10;
+
   document.addEventListener("pointerdown", function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    /* 鍵盤：ポインター種別を問わず pointerdown で即入力する */
+    /* 鍵盤：ポインター種別を問わず、まず保留する（確定は pointerup） */
     var kb = t.closest(".kb-white-hit, .kb-black");
     if (kb) {
       if (kb.disabled) return;
       var midi = parseInt(kb.getAttribute("data-midi"), 10);
-      if (!isNaN(midi) && window.A && typeof window.A.key === "function") {
-        lastAct["key:" + midi] = Date.now();
+      if (!isNaN(midi)) {
+        pendingKeys[e.pointerId] = { midi: midi, x: e.clientX, y: e.clientY, moved: false };
         e.preventDefault();
-        window.A.key(midi);
       }
       return;
     }
@@ -2727,6 +2736,25 @@ init();
       if (allowClick) allowClick.delete(el);
     }
   }, { passive: false });
+
+  /* 鍵盤の保留の確定／取り消し。指が KEY_DRAG_PX 以上動いたらスクロール操作と
+     みなし、離しても入力しない。ブラウザがスクロールを引き受けたときは
+     pointercancel が来るので、そちらでも取り消す。 */
+  document.addEventListener("pointermove", function (e) {
+    var p = pendingKeys[e.pointerId];
+    if (p && (Math.abs(e.clientX - p.x) > KEY_DRAG_PX || Math.abs(e.clientY - p.y) > KEY_DRAG_PX)) p.moved = true;
+  }, { passive: true });
+  document.addEventListener("pointerup", function (e) {
+    var p = pendingKeys[e.pointerId];
+    if (!p) return;
+    delete pendingKeys[e.pointerId];
+    if (p.moved) return;
+    lastAct["key:" + p.midi] = Date.now();
+    if (window.A && typeof window.A.key === "function") window.A.key(p.midi);
+  });
+  document.addEventListener("pointercancel", function (e) {
+    delete pendingKeys[e.pointerId];
+  });
 })();
 </script>
 </body>
