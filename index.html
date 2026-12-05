@@ -622,20 +622,68 @@ class PlayerEngine {
     this.metroScheduled = new Set();
     this.previewBus = null;
     this.previewVoice = null;
+    this.startGen = 0;
+    this.lastResumeTry = 0;
+  }
+  _createCtx() {
+    const AC = window.AudioContext ?? window.webkitAudioContext;
+    if (!AC) return null;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.9;
+    this.master.connect(this.ctx.destination);
+    this.previewBus = this.ctx.createGain();
+    this.previewBus.gain.value = 1;
+    this.previewBus.connect(this.master);
+    return this.ctx;
   }
   ensureCtx() {
-    if (!this.ctx) {
-      const AC = window.AudioContext ?? window.webkitAudioContext;
-      this.ctx = new AC();
-      this.master = this.ctx.createGain();
-      this.master.gain.value = 0.9;
-      this.master.connect(this.ctx.destination);
-      this.previewBus = this.ctx.createGain();
-      this.previewBus.gain.value = 1;
-      this.previewBus.connect(this.master);
-    }
-    if (this.ctx.state === "suspended") void this.ctx.resume();
+    if (!this.ctx) this._createCtx();
+    this.unlock();
     return this.ctx;
+  }
+  /* 止まっている AudioContext を起こす。"suspended" だけでなく、
+     アプリを離れた・画面が消えた・他の音に割り込まれたあとに iOS が使う
+     "interrupted" 等、running 以外のすべての状態で resume を試す。
+     以前は "suspended" のときだけ、しかも完了を待たずに再生を始めて
+     いたため、時計（currentTime）が凍ったまま音が出ず、アプリを
+     開き直すまで直らなかった。 */
+  unlock() {
+    const ctx = this.ctx;
+    if (!ctx) return Promise.resolve(false);
+    if (ctx.state === "running") return Promise.resolve(true);
+    let p = null;
+    try { p = ctx.resume(); } catch (e) { return Promise.resolve(false); }
+    if (p && typeof p.then === "function") {
+      return p.then(() => ctx.state === "running", () => false);
+    }
+    return Promise.resolve(ctx.state === "running");
+  }
+  /* resume しても起き上がらない context は壊れているとみなし、
+     アプリを開き直したのと同じことをアプリの中でやる（作り直し）。 */
+  rebuildCtx() {
+    const old = this.ctx;
+    this.ctx = null;
+    this.master = null;
+    this.previewBus = null;
+    this.previewVoice = null;
+    if (old) {
+      try { const c = old.close(); if (c && typeof c.catch === "function") c.catch(() => {}); } catch (e) {}
+    }
+    const fresh = this._createCtx();
+    if (fresh) this.unlock();
+    return fresh;
+  }
+  /* 停止時に master を一瞬 0 にする処理が、時計の凍結で「戻し」だけ
+     実行されないまま残ることがある。鳴らす前に必ず音量を戻す。 */
+  _restoreMasterGain() {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || ctx.state !== "running") return;
+    try {
+      const now = ctx.currentTime;
+      this.master.gain.cancelScheduledValues(now);
+      this.master.gain.setValueAtTime(0.9, now);
+    } catch (e) {}
   }
   /* 入力時プレビュー専用の再生。前のプレビューは鳴り終わりを待たずに
      即座に止めてから新しい音を鳴らす（単音切り替え）。プレビューは
@@ -649,6 +697,10 @@ class PlayerEngine {
       this.previewBus.gain.value = 1;
       this.previewBus.connect(this.master);
     }
+    /* context が止まっている間は予約だけが溜まり、復帰したときに
+       まとめて鳴ってしまう。起こす試行だけして、この音は鳴らさない。 */
+    if (ctx.state !== "running") return;
+    this._restoreMasterGain();
     this.stopPreview();
     const dur = Math.min(Math.max(typeof seconds === "number" ? seconds : 0.35, 0.08), 1.2);
     this.previewVoice = this.tone(midiToFreq(midi), ctx.currentTime + 0.005, dur, 0.5, this.previewBus);
@@ -743,14 +795,55 @@ class PlayerEngine {
       .slice(0, Math.max(0, Math.min(opts.fromIndex, notes.length)))
       .reduce((s, n) => s + n.beats, 0);
     this.playing = true;
+    if (ctx.state === "running") { this._beginPass(); return; }
+    /* context がまだ起きていない（離席・割り込みからの復帰直後など）。
+       凍った時計のまま予定を組むと永遠に鳴らないので、起きるのを
+       待ってから組み直す。待っても起きなければ context を作り直す。 */
+    this._awaitRunningThenBegin(this.startGen, false);
+  }
+  _beginPass() {
+    const ctx = this.ctx;
+    if (!ctx || !this.playing) return;
+    this._restoreMasterGain();
     this.buildPass(ctx.currentTime + 0.08);
+    if (this.timer != null) window.clearInterval(this.timer);
     this.timer = window.setInterval(() => this.tick(), 30);
+  }
+  _awaitRunningThenBegin(gen, retried) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    let tries = 0;
+    const poll = window.setInterval(() => {
+      if (gen !== this.startGen || !this.playing || this.ctx !== ctx) { window.clearInterval(poll); return; }
+      if (ctx.state === "running") { window.clearInterval(poll); this._beginPass(); return; }
+      tries += 1;
+      this.unlock();
+      if (tries === 6 && !retried) {
+        window.clearInterval(poll);
+        const fresh = this.rebuildCtx();
+        if (fresh && this.playing && gen === this.startGen) {
+          if (fresh.state === "running") this._beginPass();
+          else this._awaitRunningThenBegin(gen, true);
+        } else if (this.playing) this._failPlayback();
+      } else if (tries >= 16) {
+        window.clearInterval(poll);
+        this._failPlayback();
+      }
+    }, 200);
+  }
+  /* どうしても音が出せる状態にならないときは、「再生中」のまま
+     固めずに終了扱いにして画面を戻す（次に押せば直った context で鳴る）。 */
+  _failPlayback() {
+    const onEnd = this.opts ? this.opts.onEnd : null;
+    this.stopInternal(false);
+    if (onEnd) onEnd();
   }
   startMetronomeOnly(opts) {
     this.stopInternal(false);
     this.stopMetronomeOnlyInternal();
     const ctx = this.ensureCtx();
     if (!this.master) return;
+    this._restoreMasterGain();
     this.metroOnlyOpts = opts;
     this.metroOnlyIndex = 0;
     this.metroOnlyNextTime = ctx.currentTime + 0.08;
@@ -767,6 +860,11 @@ class PlayerEngine {
   tickMetronomeOnly() {
     const ctx = this.ctx, opts = this.metroOnlyOpts;
     if (!ctx || !opts || !this.metronomeOnlyPlaying) return;
+    if (ctx.state !== "running") {
+      const nowMs = Date.now();
+      if (nowMs - this.lastResumeTry > 500) { this.lastResumeTry = nowMs; this.unlock(); }
+      return;
+    }
     const secPerBeat = 60 / opts.bpm;
     const subdivision = opts.subdivision;
     const interval = secPerBeat / subdivision;
@@ -837,6 +935,14 @@ class PlayerEngine {
   tick() {
     const ctx = this.ctx, opts = this.opts;
     if (!ctx || !opts) return;
+    /* 再生中の割り込み等で時計が止まっている間は、音を先に進めず
+       起こし直しを試し続ける。時計は止まった所から再開するので、
+       予定（events）はそのままでよい。 */
+    if (ctx.state !== "running") {
+      const nowMs = Date.now();
+      if (nowMs - this.lastResumeTry > 500) { this.lastResumeTry = nowMs; this.unlock(); }
+      return;
+    }
     const now = ctx.currentTime;
     const lookahead = 0.15;
     const secPerBeat = 60 / opts.bpm;
@@ -896,6 +1002,7 @@ class PlayerEngine {
   }
   stop() { this.stopMetronomeOnlyInternal(); this.stopInternal(true); }
   stopInternal(notify) {
+    this.startGen++;
     this.stopPreview();
     if (this.timer != null) { window.clearInterval(this.timer); this.timer = null; }
     this.playing = false;
@@ -1671,8 +1778,15 @@ function syncWakeLock() {
   }
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible") syncWakeLock();
+  if (document.visibilityState === "visible") { syncWakeLock(); try { player.unlock(); } catch (e) {} }
 });
+/* 音の復旧フック：画面に戻ってきたとき／どこかをタップしたときに、
+   止まっている AudioContext をその場で起こす。特に pointerdown は
+   「本物のタップ」の中で呼ばれるため、再生ボタンの処理（プログラム
+   経由の click）より確実に iOS の音声ロックを外せる。 */
+window.addEventListener("pageshow", () => { try { player.unlock(); } catch (e) {} });
+window.addEventListener("focus", () => { try { player.unlock(); } catch (e) {} });
+document.addEventListener("pointerdown", () => { try { player.ensureCtx(); } catch (e) {} }, true);
 
 /* ---- 曲を開く / 新規 / 読み込み ---- */
 function doOpenPiece(piece) {
