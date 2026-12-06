@@ -531,22 +531,36 @@ const blocks = pieces.map((p) => buildShareText({ title: p.title, bpm: p.bpm, ti
 return `【まとめて共有】フレーズプレイヤーの曲 ${pieces.length}曲\n\n` + blocks.join(`\n\n${ALL_SHARE_SEP}\n\n`);
 }
 /* まとめて共有のテキストなら、1曲ごとの塊に分けて返す。
-   そうでないテキスト（1曲だけの共有テキストなど）は null。 */
+   そうでないテキスト（1曲だけの共有テキストなど）は null。
+   本家の「フレーズプレイヤー全曲-日付.txt」も読めるようにする：
+   本家は先頭が「【全曲まとめて共有テキスト】」で、曲の区切りは
+   無く、各曲の塊が「【フレーズ共有テキスト】」の行で始まる。
+   その行が出るたびに新しい曲として分ける（この行自体は
+   parseShareText が読み飛ばすので、塊の先頭に残してよい）。 */
+const PIECE_SHARE_MARK = "【フレーズ共有テキスト】";
 function splitCombinedShareText(text) {
 const lines = String(text).split(/\r?\n/);
 const isSep = (l) => l.trim() === ALL_SHARE_SEP;
+const isPieceStart = (l) => l.trim().startsWith(PIECE_SHARE_MARK);
 const hasSep = lines.some(isSep);
+const hasPieceStart = lines.some(isPieceStart);
 const firstText = lines.map((l) => l.trim()).find((l) => l !== "");
-const hasHeader = !!firstText && firstText.startsWith("【まとめて共有】");
-if (!hasSep && !hasHeader) return null;
+const hasHeader = !!firstText && (firstText.startsWith("【まとめて共有】") || firstText.startsWith("【全曲まとめて共有テキスト】"));
+if (!hasSep && !hasHeader && !hasPieceStart) return null;
 const chunks = [];
 let cur = [];
 for (const l of lines) {
 if (isSep(l)) { chunks.push(cur.join("\n")); cur = [];}
+else if (isPieceStart(l) && cur.some((x) => x.trim() !== "")) { chunks.push(cur.join("\n")); cur = [l];}
 else cur.push(l);
 }
 chunks.push(cur.join("\n"));
-return chunks.map((c) => c.trim()).filter((c) => c !== "");
+/* 先頭の束ヘッダーだけの塊（「【全曲まとめて共有テキスト】」と
+   「N曲入り」だけ）は曲ではないので除く（読み込めなかった扱いにしない） */
+return chunks.map((c) => c.trim()).filter((c) => {
+if (c === "") return false;
+return c.split(/\r?\n/).some((l) => { const t = l.trim(); return t !== "" && !t.startsWith("【") && !/^\d+曲入り$/.test(t);});
+});
 }
 
 /* 曲名の並び替え（本家サーバー comparePieceTitles の移植） */
