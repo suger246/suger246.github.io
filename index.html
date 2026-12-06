@@ -1075,6 +1075,10 @@ function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
 const SW = 960;
 const S_LINE_GAP = 16, S_STAFF_TOP = 172, S_ROW_H = 300;
 const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
+/* 表示倍率：拡大前の表示（線間11）と拡大後（線間16）の中間の大きさにするため、
+   拡大分を半分に抑える。内部の座標計算は拡大後のまま、見た目だけを縮めるので
+   横スクロールやカーソル・再生への追随には影響しない。 */
+const STAFF_DISPLAY_SCALE = 0.84;
 function stepToY(step, rowTop, compact) {
   const topLineStep = BOTTOM_LINE_STEP + 8;
   const top = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
@@ -1186,7 +1190,10 @@ function buildStaffSvg(o) {
   const _rawAll = measures.map((m) => m.notes.reduce((sum, n) => sum + 34 + n.note.beats * 46, 0) + 22);
   const _totalRaw = _rawAll.reduce((a, b) => a + b, 0);
   const TOTAL_W = Math.max(560, _notesStartX0 + _totalRaw + 28);
-  let svg = `<svg viewBox="0 0 ${TOTAL_W} ${rows.length * ROW_H_USED + 8}" width="${TOTAL_W}" style="width:${TOTAL_W}px;max-width:none;display:block;color:#211812" role="img" aria-label="楽譜">`;
+  const TOTAL_H = rows.length * ROW_H_USED + 8;
+  const DISP_W = Math.round(TOTAL_W * STAFF_DISPLAY_SCALE);
+  const DISP_H = Math.round(TOTAL_H * STAFF_DISPLAY_SCALE);
+  let svg = `<svg viewBox="0 0 ${TOTAL_W} ${TOTAL_H}" width="${DISP_W}" height="${DISP_H}" style="width:${DISP_W}px;height:${DISP_H}px;max-width:none;display:block;color:#211812" role="img" aria-label="楽譜">`;
   rows.forEach((rowMeasures, rowIdx) => {
     const rowTop = rowIdx * ROW_H_USED;
     const isFirstRow = rowIdx === 0;
