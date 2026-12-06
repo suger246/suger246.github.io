@@ -2195,11 +2195,13 @@ function renderHead() {
       <span style="flex-shrink:0;border-radius:999px;border:1px solid var(--border);background:var(--surface);padding:2px 8px;font-size:10px;font-weight:600;letter-spacing:.03em" title="基準ピッチ">A = 442 Hz</span>
     </div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:${isDense() ? 4 : 6}px">
-      ${saveHtml}
-      <button type="button" onclick="A.openLibrary()" class="btn-sm btn-border">保存した曲（${pieces.length}）</button>
       <button type="button" onclick="A.newPiece()" class="btn-sm btn-border">新規</button>
+      <button type="button" onclick="A.openLibrary()" class="btn-sm btn-border">保存した曲（${pieces.length}）</button>
       <button type="button" onclick="A.toggleShare()" aria-expanded="${S.showShare}" class="btn-sm btn-border">テキスト入力・共有</button>
       <button type="button" onclick="A.toggleRotated()" aria-pressed="${S.rotated}" class="btn-sm ${S.rotated ? "btn-accent" : "btn-border"}">${S.rotated ? "縦向きに戻す" : "横向き表示（90°回転）"}</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:${isDense() ? 4 : 6}px">
+      ${saveHtml}
     </div>
     ${S.showShare ? `
     <section aria-label="テキスト入力・共有" class="card">
