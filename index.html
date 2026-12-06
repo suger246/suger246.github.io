@@ -521,15 +521,11 @@ out.errors = [...out.errors,...parsed.errors];
 return out;
 }
 
-/* ---- まとめて共有：保存した曲ぜんぶを1つのテキストにする ----
+/* ---- まとめて共有のテキストの区切り ----
    先頭に「【まとめて共有】」の目印、曲と曲の間に「【次の曲】」の
-   区切りを入れる。どちらも parseShareText が読み飛ばす行なので、
+   区切りが入る。どちらも parseShareText が読み飛ばす行なので、
    1曲分のテキストの形式は今まで通りで済む。 */
 const ALL_SHARE_SEP = "【次の曲】";
-function buildAllShareText(pieces) {
-const blocks = pieces.map((p) => buildShareText({ title: p.title, bpm: p.bpm, timeSigNum: p.timeSigNum, timeSigDen: p.timeSigDen, keySig: p.keySig }, p.notes).trim());
-return `【まとめて共有】フレーズプレイヤーの曲 ${pieces.length}曲\n\n` + blocks.join(`\n\n${ALL_SHARE_SEP}\n\n`);
-}
 /* まとめて共有のテキストなら、1曲ごとの塊に分けて返す。
    そうでないテキスト（1曲だけの共有テキストなど）は null。
    本家の「フレーズプレイヤー全曲-日付.txt」も読めるようにする：
@@ -1458,8 +1454,6 @@ const S = {
   showShare: false,
   shareImportText: "",
   shareMsg: null,
-  bulkImportText: "",
-  showAllShare: false,
   notice: null,
   confirmReq: null,
   isPlaying: false,
@@ -2059,7 +2053,7 @@ function importBackupFile(file) {
       const chunks = splitCombinedShareText(text) ?? [text];
       const res = importPiecesFromShareChunks(chunks);
       if (res.added > 0) {
-        showNotice(`${res.added}曲をファイルから戻しました`);
+        showNotice(`${res.added}曲をファイルから戻しました。そのまま保存されています（保存ボタンは不要です）`);
         renderAll();
       } else {
         showNotice("このファイルは読み込めませんでした。控えのファイル（.json / .txt）を選んでください。");
@@ -2101,14 +2095,15 @@ function importBackupFile(file) {
       showNotice("戻せませんでした。この端末のブラウザの保存容量がいっぱいの可能性があります。");
       return;
     }
-    showNotice(`${added.length}曲をファイルから戻しました`);
+    showNotice(`${added.length}曲をファイルから戻しました。そのまま保存されています（保存ボタンは不要です）`);
     renderAll();
   };
   reader.onerror = () => showNotice("ファイルを読めませんでした。もう一度選んでください。");
   reader.readAsText(file);
 }
 
-/* ---- まとめて共有（テキスト）：全曲コピー／貼り付けて全曲取り込み ----
+/* ---- テキスト形式の取り込み（ファイルから戻す .txt 読み込みと、
+   メイン画面のテキスト入力でまとめてテキストが貼られたときに使う） ----
    取り込みは今ある曲を消さず、同じ曲（曲名と音符が同じもの）は
    重ねて入れない。ファイル式の控えと同じ考え方。 */
 function pieceTextSig(title, notes) {
@@ -2155,35 +2150,11 @@ function importPiecesFromShareChunks(chunks) {
     if (skipped > 0) return { added: 0, message: "貼り付けた曲は、すでに全部入っていました。" };
     return { added: 0, message: "読み込めませんでした。曲のテキストか確かめてください。" };
   }
-  let message = `${added.length}曲を取り込みました`;
+  let message = `${added.length}曲を取り込みました。そのまま保存されています（保存ボタンは不要です）`;
   if (skipped > 0) message += `（${skipped}曲は、すでにあったので入れませんでした）`;
   if (unreadable > 0) message += `（${unreadable}件は読み込めませんでした）`;
   return { added: added.length, message };
 }
-async function copyAllShareText() {
-  if (piecesStore.length === 0) return;
-  const text = buildAllShareText(sortedPieces());
-  try {
-    await navigator.clipboard.writeText(text);
-    S.showAllShare = false;
-    renderLibrary();
-    showNotice(`${piecesStore.length}曲をまとめてコピーしました`);
-  } catch {
-    /* 自動コピーできない環境では、テキストを表示して選んでもらう */
-    S.showAllShare = true;
-    renderLibrary();
-  }
-}
-function importBulkShareText() {
-  const text = S.bulkImportText;
-  if (text.trim() === "") return;
-  const chunks = splitCombinedShareText(text) ?? [text];
-  const res = importPiecesFromShareChunks(chunks);
-  S.bulkImportText = "";
-  renderAll();
-  showNotice(res.message);
-}
-
 /* ================= 描画 ================= */
 function toggleSec(key) { S.closedSecs = { ...S.closedSecs, [key]: !S.closedSecs[key] }; renderAll(); }
 function foldBtn(key, label) {
@@ -2457,27 +2428,13 @@ function renderLibrary() {
         </label>
       </div>
     </section>`;
-  const shareAll = `<section aria-label="テキストでまとめて入力・共有" class="card">
-      <div style="font-size:13px;font-weight:700">テキストでまとめて入力・共有</div>
-      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
-        <button type="button" onclick="A.copyAllShare()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶの曲をまとめてコピー</button>
-      </div>
-      ${S.showAllShare ? `<textarea aria-label="まとめて共有テキスト" readonly rows="6" onfocus="this.select()" class="share">${esc(buildAllShareText(sortedPieces()))}</textarea>
-      <p style="margin:4px 0 0;font-size:11px;color:var(--dim)">自動コピーできませんでした。上のテキストを選んでコピーしてください。</p>` : ""}
-      <div style="margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;gap:6px">
-        <span style="font-size:12px;font-weight:600">もらったテキストを取り込む</span>
-        <span style="flex:1"></span>
-        <button type="button" onclick="A.importBulkShare()" ${S.bulkImportText.trim() === "" ? "disabled" : ""} class="btn-sm btn-accent">貼り付けた曲を取り込む</button>
-      </div>
-      <textarea aria-label="取り込むまとめて共有テキスト" rows="4" oninput="A.bulkImportInput(this.value)" class="share" placeholder="まとめて共有のテキストをここに貼り付け">${esc(S.bulkImportText)}</textarea>
-    </section>`;
   el.innerHTML = `
     <div class="lib-head">
       <button type="button" onclick="A.closeLibrary()" aria-label="編集画面に戻る" class="btn-sm btn-border" style="font-weight:600">← 戻る</button>
       <h2 class="font-score" style="font-size:16px;font-weight:700;margin:0">保存した曲<span style="margin-left:6px;font-size:12px;font-weight:400;color:var(--dim)">${list.length}件</span></h2>
       <span style="flex:1"></span>
       <button type="button" onclick="A.newPieceFromLibrary()" class="btn-sm btn-border">新規</button>
-    </div>${backup}${shareAll}${body}<div style="height:40px"></div>`;
+    </div>${backup}${body}<div style="height:40px"></div>`;
 }
 
 function renderStaffAndDock() { renderStaff(); renderSettings(); updateDock(); syncWakeLock(); maybeFollowCursor(false); }
@@ -2724,9 +2681,6 @@ window.A = {
   openPiece: (id) => { const p = piecesStore.find((x) => x.id === id); if (p) openPiece(p); },
   exportBackup: () => exportBackupFile(),
   importBackup: (input) => { importBackupFile(input.files?.[0]); input.value = ""; },
-  copyAllShare: () => { void copyAllShareText(); },
-  importBulkShare: () => importBulkShareText(),
-  bulkImportInput: (v) => { S.bulkImportText = v; const btn = document.querySelector('[onclick="A.importBulkShare()"]'); if (btn) btn.disabled = v.trim() === ""; },
   deletePiece: (id) => { const p = piecesStore.find((x) => x.id === id); if (p) requestDeletePiece(p); },
   toggleGroupIdx: (gi) => {
     const g = window.__libGroups?.[gi];
