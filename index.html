@@ -1941,6 +1941,93 @@ function visiblePieces() {
   return S.pendingDeleteId != null ? list.filter((p) => p.id !== S.pendingDeleteId) : list;
 }
 
+/* ---- 控え（バックアップ）：全曲を1つのファイルに書き出し／読み込み ----
+   コピペは使わず、ファイルの保存と選択だけで完結させる。 */
+function exportBackupFile() {
+  if (piecesStore.length === 0) return;
+  const data = {
+    app: "violin-phrase-player",
+    kind: "backup",
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    pieces: piecesStore.map((p) => ({
+      title: p.title,
+      bpm: p.bpm,
+      timeSigNum: p.timeSigNum,
+      timeSigDen: p.timeSigDen,
+      keySig: p.keySig,
+      notes: p.notes,
+      images: p.images ?? [],
+      updatedAt: p.updatedAt,
+    })),
+  };
+  const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `フレーズプレイヤー控え_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  showNotice(`${piecesStore.length}曲をファイルに保存しました`);
+}
+function importBackupFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let data = null;
+    try { data = JSON.parse(String(reader.result)); } catch { data = null; }
+    const list = Array.isArray(data) ? data : (data && Array.isArray(data.pieces) ? data.pieces : null);
+    if (!list) {
+      showNotice("このファイルは読み込めませんでした。「控え」のファイルを選んでください。");
+      return;
+    }
+    const valid = list.filter((p) => p && typeof p.title === "string" && Array.isArray(p.notes) && p.notes.length > 0);
+    if (valid.length === 0) {
+      showNotice("このファイルには曲が入っていませんでした。");
+      return;
+    }
+    /* 同じ曲（タイトルと音符が同じもの）は重ねて入れない */
+    const sig = (p) => `${p.title}\u0000${JSON.stringify(p.notes)}`;
+    const seen = new Set(piecesStore.map(sig));
+    const added = [];
+    for (const p of valid) {
+      if (seen.has(sig(p))) continue;
+      seen.add(sig(p));
+      added.push({
+        id: ++pieceSeq,
+        title: p.title,
+        bpm: typeof p.bpm === "number" ? Math.min(TEMPO_MAX, Math.max(TEMPO_MIN, p.bpm)) : 90,
+        timeSigNum: typeof p.timeSigNum === "number" ? p.timeSigNum : 4,
+        timeSigDen: typeof p.timeSigDen === "number" ? p.timeSigDen : 4,
+        keySig: typeof p.keySig === "number" ? p.keySig : 0,
+        notes: p.notes.slice(0, MAX_NOTES),
+        images: Array.isArray(p.images) ? p.images.filter((im) => im && typeof im.url === "string") : [],
+        updatedAt: typeof p.updatedAt === "string" ? p.updatedAt : new Date().toISOString(),
+      });
+    }
+    if (added.length === 0) {
+      showNotice("ファイルの曲は、すでに全部入っていました。");
+      return;
+    }
+    const prev = piecesStore;
+    piecesStore = [...piecesStore, ...added];
+    if (!persistPieces()) {
+      piecesStore = prev;
+      pieceSeq = prev.reduce((m, p) => Math.max(m, p.id), 0);
+      showNotice("戻せませんでした。この端末のブラウザの保存容量がいっぱいの可能性があります。");
+      return;
+    }
+    showNotice(`${added.length}曲をファイルから戻しました`);
+    renderAll();
+  };
+  reader.onerror = () => showNotice("ファイルを読めませんでした。もう一度選んでください。");
+  reader.readAsText(file);
+}
+
 /* ---- 元の楽譜（写真・PDF） ---- */
 function fileToDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -2120,7 +2207,7 @@ function renderHead() {
       <button type="button" onclick="A.toggleShare()" aria-expanded="${S.showShare}" class="btn-sm btn-border">テキストで共有</button>
       <button type="button" onclick="A.toggleRotated()" aria-pressed="${S.rotated}" class="btn-sm ${S.rotated ? "btn-accent" : "btn-border"}">${S.rotated ? "縦向きに戻す" : "横向き表示（90°回転）"}</button>
     </div>
-    <p style="margin:4px 0 0;font-size:11px;color:var(--dim)">保存はこの端末のブラウザの中に残ります（別の端末とは別々です）。</p>
+    <p style="margin:4px 0 0;font-size:11px;color:var(--dim)">保存はこの端末のブラウザの中に残ります（別の端末とは別々です）。「保存した曲」の画面から、ファイルに控えを取ることもできます。</p>
     ${S.showShare ? `
     <section aria-label="テキストで共有" class="card">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
@@ -2338,13 +2425,23 @@ function renderLibrary() {
         </div>${movements}</section>`;
     }).join("");
   }
+  const backup = `<section aria-label="控え（バックアップ）" class="card">
+      <div style="font-size:13px;font-weight:700">控えを取る・戻す</div>
+      <p style="margin:4px 0 0;font-size:12px;color:var(--dim);line-height:1.6">保存した曲と元の楽譜の写真を、ぜんぶまとめて1つのファイルに控えられます。ブラウザのデータを消して曲が消えてしまっても、このファイルがあれば戻せます。</p>
+      <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
+        <button type="button" onclick="A.exportBackup()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶファイルに保存</button>
+        <label class="btn-sm btn-border" style="cursor:pointer;display:inline-block">ファイルから戻す
+          <input type="file" accept=".json,application/json" aria-label="控えのファイルを選ぶ" class="sr-only" onchange="A.importBackup(this)" />
+        </label>
+      </div>
+    </section>`;
   el.innerHTML = `
     <div class="lib-head">
       <button type="button" onclick="A.closeLibrary()" aria-label="編集画面に戻る" class="btn-sm btn-border" style="font-weight:600">← 戻る</button>
       <h2 class="font-score" style="font-size:16px;font-weight:700;margin:0">保存した曲<span style="margin-left:6px;font-size:12px;font-weight:400;color:var(--dim)">${list.length}件</span></h2>
       <span style="flex:1"></span>
       <button type="button" onclick="A.newPieceFromLibrary()" class="btn-sm btn-border">新規</button>
-    </div>${body}<div style="height:40px"></div>`;
+    </div>${backup}${body}<div style="height:40px"></div>`;
 }
 
 function renderViewer() {
@@ -2637,6 +2734,8 @@ window.A = {
     showNotice(`すべての音（${count}音）を削除しました`, { undoLabel: "元に戻す", onUndo: () => doUndo() });
   },
   openPiece: (id) => { const p = piecesStore.find((x) => x.id === id); if (p) openPiece(p); },
+  exportBackup: () => exportBackupFile(),
+  importBackup: (input) => { importBackupFile(input.files?.[0]); input.value = ""; },
   deletePiece: (id) => { const p = piecesStore.find((x) => x.id === id); if (p) requestDeletePiece(p); },
   toggleGroupIdx: (gi) => {
     const g = window.__libGroups?.[gi];
