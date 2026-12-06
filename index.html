@@ -2491,7 +2491,7 @@ function renderDock() {
   // 折りたたみ4段階：0=全部ひらく / 1=補助（再生補助・テンポ・メトロノーム）をたたむ / 2=全部たたむ / 3=鍵盤だけたたむ（補助は表示）
   const auxHidden = S.dockFoldLevel === 1 || S.dockFoldLevel === 2;
   const kbHidden = S.dockFoldLevel === 2 || S.dockFoldLevel === 3;
-  const foldLabel = S.dockFoldLevel < 2 ? "▾ たたむ" : "▸ ひらく";
+  const foldLabel = S.dockFoldLevel < 2 ? "▾ たたむ" : "▸ 鍵盤をひらく";
   dock.innerHTML = `
   <div class="container dock-inner" id="dockInner">
     <div style="display:flex;align-items:center;gap:${isDense() ? 6 : 10}px;padding-top:${isDense() ? 4 : 8}px">
@@ -2740,7 +2740,7 @@ window.A = {
     if (rows) rows.style.display = auxHidden ? "none" : "";
     if (metro) metro.style.display = auxHidden ? "none" : "";
     if (kb) kb.style.display = kbHidden ? "none" : "";
-    if (fold) { fold.textContent = S.dockFoldLevel < 2 ? "▾ たたむ" : "▸ ひらく"; fold.setAttribute("aria-expanded", String(S.dockFoldLevel !== 2)); }
+    if (fold) { fold.textContent = S.dockFoldLevel < 2 ? "▾ たたむ" : "▸ 鍵盤をひらく"; fold.setAttribute("aria-expanded", String(S.dockFoldLevel !== 2)); }
     renderNoticePos();
   },
   playFrom: () => playFromSelected(),
