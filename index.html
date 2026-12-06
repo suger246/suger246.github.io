@@ -56,7 +56,7 @@ button, input, select, textarea, a, label,
 #viewport, #app, #dock,
 .kb-white-hit, .kb-black, .kb-scroll,
 .len-btn, .rest-btn, .btn-sm, .pill, .chip,
-.play-btn, .thumb, [onclick] { touch-action: manipulation; }
+.play-btn, [onclick] { touch-action: manipulation; }
 .font-score { font-family: "Shippori Mincho", "Hiragino Mincho ProN", "Yu Mincho", serif;}
 .font-music { font-family: "Noto Music", "Shippori Mincho", serif;}
 button { font: inherit; color: inherit; background: none; border: none; cursor: pointer;}
@@ -99,6 +99,8 @@ input, select, textarea { font: inherit; color: inherit;}
 
 /* ---- staff ---- */
 .staff-card { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); margin-top: 8px; padding: 6px; background: var(--paper);}
+.staff-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.staff-scroll svg { display: block; }
 .dense .staff-card { margin-top: 6px; padding: 4px;}
 .staff-count { display: flex; justify-content: flex-end; padding: 4px 6px 2px;}
 .staff-count span { font-size: 11px; font-weight: 600; color: #5c4f3a; font-variant-numeric: tabular-nums;}
@@ -132,7 +134,6 @@ input, select, textarea { font: inherit; color: inherit;}
 
 /* ---- overlays ---- */
 .overlay { position: absolute; inset: 0; z-index: 40;}
-.viewer-bg { display: flex; flex-direction: column; background: rgba(0,0,0,.95);}
 .confirm-bg { display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.5); padding: 0 24px;}
 .confirm-box { width: 100%; max-width: 24rem; border-radius: 12px; background: var(--surface); padding: 16px; box-shadow: 0 20px 40px rgba(0,0,0,.3);}
 #notice { position: absolute; left: 0; right: 0; z-index: 30; display: flex; justify-content: center; padding: 0 12px; pointer-events: none;}
@@ -141,10 +142,6 @@ input, select, textarea { font: inherit; color: inherit;}
 #notice .undo { flex-shrink: 0; border-radius: 999px; background: #fff; padding: 4px 12px; font-size: 12px; font-weight: 700; color: #2a2019;}
 #notice .close { flex-shrink: 0; border-radius: 999px; padding: 4px 8px; font-size: 12px; color: rgba(255,255,255,.8);}
 
-.thumb-row { margin-top: 8px; display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;}
-.thumb { display: flex; height: 56px; width: 80px; flex-shrink: 0; align-items: center; justify-content: center; overflow: hidden; border-radius: 6px; border: 2px solid var(--border); background: var(--paper); padding: 0;}
-.thumb.on { border-color: var(--accent);}
-.thumb img { width: 100%; height: 100%; object-fit: cover;}
 
 textarea.share { margin-top: 6px; width: 100%; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); padding: 6px 8px; font-family: ui-monospace, monospace; font-size: 11px; line-height: 1.6;}
 .err-text { font-size: 11px; font-weight: 600; color: var(--red);}
@@ -162,7 +159,6 @@ select { background: transparent; font-weight: 600;}
 </div>
 <div id="dock"></div>
 <div id="notice" style="display:none"></div>
-<div id="viewerRoot"></div>
 <div id="confirmRoot"></div>
 </div>
 </div>
@@ -172,7 +168,7 @@ select { background: transparent; font-weight: 600;}
 バイオリン フレーズプレイヤー（GitHub版）
 本家「バイオリン フレーズプレイヤー」の現在の姿を土台に再現。
 唯一の違い：保存先はサーバーではなく、この端末のブラウザ内
-（localStorage）。曲一覧・下書き・元の楽譜の写真を端末内に
+（localStorage）。曲一覧・下書きを端末内に
 永続保存する。GitHub Pages に置いて使う前提の静的版。
 ================================================================ */
 
@@ -1077,8 +1073,8 @@ function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
 }
 
 const SW = 960;
-const S_LINE_GAP = 11, S_STAFF_TOP = 118, S_ROW_H = 204;
-const S_LINE_GAP_C = 9, S_STAFF_TOP_C = 84, S_ROW_H_C = 156;
+const S_LINE_GAP = 16, S_STAFF_TOP = 172, S_ROW_H = 300;
+const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
 function stepToY(step, rowTop, compact) {
   const topLineStep = BOTTOM_LINE_STEP + 8;
   const top = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
@@ -1093,10 +1089,10 @@ function trimNum(n) { return Number.isInteger(n) ? String(n) : String(Math.round
 function flagPathSvg(x, y, up, count) {
   let out = "";
   for (let i = 0; i < count; i++) {
-    const yy = up ? y + i * 9 : y - i * 9;
+    const yy = up ? y + i * 12 : y - i * 12;
     const d = up
-      ? `M ${x} ${yy} C ${x + 11} ${yy + 3}, ${x + 12} ${yy + 9}, ${x + 10} ${yy + 16} C ${x + 7} ${yy + 10}, ${x + 4} ${yy + 8}, ${x} ${yy + 9} Z`
-      : `M ${x} ${yy} C ${x - 11} ${yy - 3}, ${x - 12} ${yy - 9}, ${x - 10} ${yy - 16} C ${x - 7} ${yy - 10}, ${x - 4} ${yy - 8}, ${x} ${yy - 9} Z`;
+      ? `M ${x} ${yy} C ${x + 15} ${yy + 4}, ${x + 16} ${yy + 12}, ${x + 14} ${yy + 22} C ${x + 10} ${yy + 14}, ${x + 5} ${yy + 11}, ${x} ${yy + 12} Z`
+      : `M ${x} ${yy} C ${x - 15} ${yy - 4}, ${x - 16} ${yy - 12}, ${x - 14} ${yy - 22} C ${x - 10} ${yy - 14}, ${x - 5} ${yy - 11}, ${x} ${yy - 12} Z`;
     out += `<path d="${d}" fill="currentColor"/>`;
   }
   return out;
@@ -1109,20 +1105,20 @@ function restGlyphSvg(beats, x, rowTop, compact) {
   const dotY = midY - stepH / 1.4;
   const renderDots = (baseX) => {
     let out = "";
-    for (let i = 0; i < dots; i++) out += `<circle cx="${baseX + i * 7}" cy="${dotY}" r="2.3" fill="currentColor"/>`;
+    for (let i = 0; i < dots; i++) out += `<circle cx="${baseX + i * 9}" cy="${dotY}" r="3.2" fill="currentColor"/>`;
     return out;
   };
   if (beats >= 4) {
     const y = stepToY(36, rowTop, compact);
-    return `<rect x="${x - 6.5}" y="${y}" width="13" height="5" fill="currentColor"/>`;
+    return `<rect x="${x - 9}" y="${y}" width="18" height="7" fill="currentColor"/>`;
   }
   if (beats >= 2) {
     const y = stepToY(34, rowTop, compact);
-    return `<g><rect x="${x - 6.5}" y="${y - 5}" width="13" height="5" fill="currentColor"/>${renderDots(x + 12.5)}</g>`;
+    return `<g><rect x="${x - 9}" y="${y - 7}" width="18" height="7" fill="currentColor"/>${renderDots(x + 17)}</g>`;
   }
   const flags = flagCount(beats);
   const glyph = flags === 0 ? "𝄽" : flags === 1 ? "𝄾" : flags === 2 ? "𝄿" : "𝅀";
-  return `<g><text x="${x}" y="${midY + 8}" text-anchor="middle" font-size="30" class="font-music" fill="currentColor">${glyph}</text>${renderDots(x + 11)}</g>`;
+  return `<g><text x="${x}" y="${midY + 11}" text-anchor="middle" font-size="42" class="font-music" fill="currentColor">${glyph}</text>${renderDots(x + 15)}</g>`;
 }
 
 function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
@@ -1135,9 +1131,9 @@ function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
   const isWhole = written >= 4;
   const dots = dotCount(written);
   const flags = flagCount(written);
-  const stemLen = compact ? 32 : 40;
+  const stemLen = compact ? 46 : 58;
   const stepHUsed = (compact ? S_LINE_GAP_C : S_LINE_GAP) / 2;
-  const stemX = stemUp ? x + 6 : x - 6;
+  const stemX = stemUp ? x + 9 : x - 9;
   const stemY2 = stemUp ? y - stemLen : y + stemLen;
   let out = "<g>";
   const ledgers = [];
@@ -1145,16 +1141,16 @@ function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
   if (step >= 40) for (let s = 40; s <= step; s += 2) ledgers.push(s);
   for (const s of ledgers) {
     const ly = stepToY(s, rowTop, compact);
-    out += `<line x1="${x - 11}" x2="${x + 11}" y1="${ly}" y2="${ly}" stroke="currentColor" stroke-width="1.3"/>`;
+    out += `<line x1="${x - 15}" x2="${x + 15}" y1="${ly}" y2="${ly}" stroke="currentColor" stroke-width="1.6"/>`;
   }
   if (accidental !== 0) {
-    out += `<text x="${x - 12}" y="${y + 6}" text-anchor="middle" font-size="17" class="font-music" fill="currentColor">${accidental === 2 ? "♮" : accidental > 0 ? "♯" : "♭"}</text>`;
+    out += `<text x="${x - 17}" y="${y + 8}" text-anchor="middle" font-size="24" class="font-music" fill="currentColor">${accidental === 2 ? "♮" : accidental > 0 ? "♯" : "♭"}</text>`;
   }
-  if (!isWhole) out += `<line x1="${stemX}" x2="${stemX}" y1="${y}" y2="${stemY2}" stroke="currentColor" stroke-width="1.6"/>`;
+  if (!isWhole) out += `<line x1="${stemX}" x2="${stemX}" y1="${y}" y2="${stemY2}" stroke="currentColor" stroke-width="2"/>`;
   if (flags > 0) out += flagPathSvg(stemX, stemY2, stemUp, flags);
-  out += `<ellipse cx="${x}" cy="${y}" rx="${isWhole ? 8 : 6.6}" ry="4.7" transform="rotate(-16 ${x} ${y})" fill="${hollow ? "#fdfaf2" : "currentColor"}" stroke="currentColor" stroke-width="${hollow ? 1.7 : 0}"/>`;
+  out += `<ellipse cx="${x}" cy="${y}" rx="${isWhole ? 11 : 9.2}" ry="6.6" transform="rotate(-16 ${x} ${y})" fill="${hollow ? "#fdfaf2" : "currentColor"}" stroke="currentColor" stroke-width="${hollow ? 2.2 : 0}"/>`;
   for (let i = 0; i < dots; i++) {
-    out += `<circle cx="${x + 12.5 + i * 7}" cy="${step % 2 === 0 ? y - stepHUsed / 1.4 : y}" r="2.3" fill="currentColor"/>`;
+    out += `<circle cx="${x + 17 + i * 9}" cy="${step % 2 === 0 ? y - stepHUsed / 1.4 : y}" r="3.2" fill="currentColor"/>`;
   }
   out += "</g>";
   return out;
@@ -1164,13 +1160,13 @@ function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
 function buildStaffSvg(o) {
   const notes = o.notes, keySig = o.keySig, perMeasure = o.beatsPerMeasure;
   const compact = !!o.compact;
-  const measuresPerRow = o.measuresPerRow || 3;
   const ROW_H_USED = compact ? S_ROW_H_C : S_ROW_H;
   const STAFF_TOP_USED = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
   const LINE_GAP_USED = compact ? S_LINE_GAP_C : S_LINE_GAP;
   const measures = groupMeasures(notes, perMeasure);
   const rows = [];
-  for (let i = 0; i < measures.length; i += measuresPerRow) rows.push(measures.slice(i, i + measuresPerRow));
+  // 大きく表示して横スクロールで見る：全小節を1段に並べる
+  if (measures.length > 0) rows.push(measures);
   if (rows.length === 0) rows.push([]);
 
   const slurSpans = [];
@@ -1183,20 +1179,23 @@ function buildStaffSvg(o) {
     if (open != null && notes.length > 0) slurSpans.push({ start: open, end: notes.length - 1 });
   }
   const keyCount = Math.abs(keySig);
-  const keyWidth = keyCount * 12;
-
-  let svg = `<svg viewBox="0 0 ${SW} ${rows.length * ROW_H_USED + 8}" style="width:100%;display:block;color:#211812" role="img" aria-label="楽譜">`;
+  const keyWidth = keyCount * 16;
+  const _clefX0 = 12, _keyX0 = 68;
+  const _timeSigX0 = _keyX0 + keyWidth + 8;
+  const _notesStartX0 = _timeSigX0 + 42;
+  const _rawAll = measures.map((m) => m.notes.reduce((sum, n) => sum + 34 + n.note.beats * 46, 0) + 22);
+  const _totalRaw = _rawAll.reduce((a, b) => a + b, 0);
+  const TOTAL_W = Math.max(560, _notesStartX0 + _totalRaw + 28);
+  let svg = `<svg viewBox="0 0 ${TOTAL_W} ${rows.length * ROW_H_USED + 8}" width="${TOTAL_W}" style="width:${TOTAL_W}px;max-width:none;display:block;color:#211812" role="img" aria-label="楽譜">`;
   rows.forEach((rowMeasures, rowIdx) => {
     const rowTop = rowIdx * ROW_H_USED;
     const isFirstRow = rowIdx === 0;
-    const clefX = 10, keyX = 52;
-    const timeSigX = keyX + keyWidth + 6;
-    const notesStartX = isFirstRow ? timeSigX + 30 : keyX + keyWidth + 14;
-    const available = SW - notesStartX - 14;
-    const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + 20 + n.note.beats * 30, 0) + 14);
-    const rawTotal = rawWidths.reduce((a, b) => a + b, 0) || 1;
-    const scale = Math.min(1.5, available / rawTotal);
-    const widths = rawWidths.map((w) => w * scale);
+    const clefX = 12, keyX = 68;
+    const timeSigX = keyX + keyWidth + 8;
+    const notesStartX = isFirstRow ? timeSigX + 42 : keyX + keyWidth + 20;
+    const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + 34 + n.note.beats * 46, 0) + 22);
+    const scale = 1;
+    const widths = rawWidths;
     let measureX = notesStartX;
     const measureLayouts = rowMeasures.map((m, mi) => {
       const w = widths[mi] ?? 100;
@@ -1208,10 +1207,10 @@ function buildStaffSvg(o) {
     const pos = new Map();
     // レイアウトを先に計算（タイ/スラー描画のため）
     const laidMeasures = measureLayouts.map(({ measure, x: mx, width: mw }) => {
-      let cx = mx + 12;
+      let cx = mx + 16;
       const noteLefts = [];
       const noteXs = measure.notes.map(({ note }) => {
-        const w = (20 + note.beats * 30) * scale;
+        const w = (34 + note.beats * 46) * scale;
         noteLefts.push(cx);
         const center = cx + w / 2;
         cx += w;
@@ -1229,19 +1228,19 @@ function buildStaffSvg(o) {
     svg += `<g data-row="${rowIdx}">`;
     for (let li = 0; li < 5; li++) {
       const y = rowTop + STAFF_TOP_USED + li * LINE_GAP_USED;
-      svg += `<line x1="6" x2="${SW - 6}" y1="${y}" y2="${y}" stroke="currentColor" stroke-width="1" opacity="0.75"/>`;
+      svg += `<line x1="6" x2="${TOTAL_W - 6}" y1="${y}" y2="${y}" stroke="currentColor" stroke-width="1.4" opacity="0.75"/>`;
     }
-    svg += `<text x="${clefX}" y="${rowTop + STAFF_TOP_USED + (compact ? 32 : 40)}" font-size="${compact ? 50 : 62}" class="font-music" fill="currentColor">𝄞</text>`;
+    svg += `<text x="${clefX}" y="${rowTop + STAFF_TOP_USED + (compact ? 42 : 54)}" font-size="${compact ? 68 : 84}" class="font-music" fill="currentColor">𝄞</text>`;
     for (let i = 0; i < keyCount; i++) {
       const step = (keySig > 0 ? SHARP_STEPS[i] : FLAT_STEPS[i]) ?? 34;
-      svg += `<text x="${keyX + i * 12}" y="${stepToY(step, rowTop, compact) + 6}" font-size="${compact ? 16 : 19}" class="font-music" fill="currentColor">${keySig > 0 ? "♯" : "♭"}</text>`;
+      svg += `<text x="${keyX + i * 16}" y="${stepToY(step, rowTop, compact) + 8}" font-size="${compact ? 22 : 26}" class="font-music" fill="currentColor">${keySig > 0 ? "♯" : "♭"}</text>`;
     }
     if (isFirstRow) {
       svg += `<g class="font-score" fill="currentColor" font-weight="700">`
-        + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 16 : 20)}" font-size="${compact ? 18 : 21}" text-anchor="middle">${o.timeSigNum}</text>`
-        + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 34 : 42)}" font-size="${compact ? 18 : 21}" text-anchor="middle">${o.timeSigDen}</text></g>`;
+        + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 22 : 28)}" font-size="${compact ? 24 : 29}" text-anchor="middle">${o.timeSigNum}</text>`
+        + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 46 : 58)}" font-size="${compact ? 24 : 29}" text-anchor="middle">${o.timeSigDen}</text></g>`;
     }
-    const staffBottom = rowTop + STAFF_TOP_USED + (compact ? 36 : 44);
+    const staffBottom = rowTop + STAFF_TOP_USED + LINE_GAP_USED * 4;
     svg += `<line x1="${lastX + 2}" x2="${lastX + 2}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.4"/>`;
     svg += `<line x1="${lastX + 6}" x2="${lastX + 6}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="3.4"/>`;
 
@@ -1269,7 +1268,7 @@ function buildStaffSvg(o) {
                 if (!entry || entry.note.isRest || entry.note.midi == null) continue;
                 const st = staffStep(entry.note.midi, keySig);
                 const ny = stepToY(st.step, rowTop, compact);
-                top = Math.min(top, st.step < 34 ? ny - (compact ? 34 : 44) : ny - 8);
+                top = Math.min(top, st.step < 34 ? ny - (compact ? 48 : 62) : ny - 10);
               }
               tupletLabels.push({ x: (x1 + x2) / 2, y: Math.max(top - 2, rowTop + 13), text });
             }
@@ -1293,24 +1292,24 @@ function buildStaffSvg(o) {
         const color = isPlaying ? "#d97706" : isSelected ? "#9a3412" : "currentColor";
         const slotLeft = noteLefts[ni] ?? mx + 12;
         const dividerX = ni === 0 ? mx + 4 : slotLeft + 1;
-        svg += `<g color="${color}" onclick="A.selectNote(${index})" style="cursor:pointer">`;
-        svg += `<rect x="${x - 16}" y="${rowTop + 6}" width="32" height="${ROW_H_USED - 12}" fill="transparent"/>`;
+        svg += `<g data-note-idx="${index}" color="${color}" onclick="A.selectNote(${index})" style="cursor:pointer">`;
+        svg += `<rect x="${x - 22}" y="${rowTop + 6}" width="44" height="${ROW_H_USED - 12}" fill="transparent"/>`;
         if (note.phraseBreak) {
           svg += `<line x1="${dividerX}" x2="${dividerX}" y1="${rowTop + STAFF_TOP_USED - 10}" y2="${staffBottom + 10}" stroke="#dc2626" stroke-width="5" stroke-dasharray="15 10" stroke-linecap="round"/>`;
         }
         if (isPlaying || isSelected) {
-          svg += `<rect x="${x - 15}" y="${rowTop + STAFF_TOP_USED - (compact ? 44 : 58)}" width="30" height="${compact ? 100 : 128}" rx="8" fill="${isPlaying ? "#d97706" : "#9a3412"}" opacity="0.13"/>`;
+          svg += `<rect x="${x - 20}" y="${rowTop + STAFF_TOP_USED - (compact ? 58 : 76)}" width="40" height="${compact ? 132 : 168}" rx="8" fill="${isPlaying ? "#d97706" : "#9a3412"}" opacity="0.13"/>`;
         }
         if (inRange && !isSelected && !isPlaying) {
-          svg += `<rect x="${x - 15}" y="${rowTop + STAFF_TOP_USED - (compact ? 44 : 58)}" width="30" height="${compact ? 100 : 128}" rx="8" fill="#b45309" opacity="0.22"/>`;
+          svg += `<rect x="${x - 20}" y="${rowTop + STAFF_TOP_USED - (compact ? 58 : 76)}" width="40" height="${compact ? 132 : 168}" rx="8" fill="#b45309" opacity="0.22"/>`;
         }
         if (note.isRest || note.midi == null) svg += restGlyphSvg(writtenBeatsOf(note), x, rowTop, compact);
         else svg += noteGlyphSvg(note.midi, note.beats, !!(note.triplet || note.sextuplet), x, rowTop, keySig, compact);
-        svg += `<text x="${x}" y="${rowTop + STAFF_TOP_USED + (compact ? 52 : 66)}" text-anchor="middle" font-size="${compact ? 10.5 : 11.5}" fill="${isPlaying || isSelected ? color : inRange ? "#b45309" : "#8a7a63"}" font-weight="${isPlaying || isSelected || inRange ? 700 : 400}">${note.isRest || note.midi == null ? "休" : esc(solfege(note.midi, keySig))}</text>`;
+        svg += `<text x="${x}" y="${rowTop + STAFF_TOP_USED + (compact ? 70 : 88)}" text-anchor="middle" font-size="${compact ? 14 : 15.5}" fill="${isPlaying || isSelected ? color : inRange ? "#b45309" : "#8a7a63"}" font-weight="${isPlaying || isSelected || inRange ? 700 : 400}">${note.isRest || note.midi == null ? "休" : esc(solfege(note.midi, keySig))}</text>`;
         svg += "</g>";
       });
       for (const t of tupletLabels) {
-        svg += `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-size="14" font-style="italic" font-weight="700" class="font-score" fill="#9a3412">${t.text}</text>`;
+        svg += `<text x="${t.x}" y="${t.y}" text-anchor="middle" font-size="18" font-style="italic" font-weight="700" class="font-score" fill="#9a3412">${t.text}</text>`;
       }
       if (measure.beats < perMeasure - 0.001) {
         svg += `<text x="${mx + mw - 6}" y="${rowTop + STAFF_TOP_USED - (compact ? 40 : 52)}" text-anchor="end" font-size="10.5" fill="#b09a7d">あと${trimNum(perMeasure - measure.beats)}拍</text>`;
@@ -1330,9 +1329,9 @@ function buildStaffSvg(o) {
       const next = notes[i + 1];
       if (!next || next.isRest || next.midi !== n.midi) return;
       const p1 = pos.get(i), p2 = pos.get(i + 1);
-      if (p1 && p2) svg += `<path d="${tiePath(p1.x + 8, p2.x - 8, p1.y, p1.stemUp)}" stroke-width="1.4"/>`;
-      else if (p1) svg += `<path d="${tiePath(p1.x + 8, Math.min(SW - 16, p1.x + 46), p1.y, p1.stemUp)}" stroke-width="1.4"/>`;
-      else if (p2) svg += `<path d="${tiePath(Math.max(10, p2.x - 46), p2.x - 8, p2.y, p2.stemUp)}" stroke-width="1.4"/>`;
+      if (p1 && p2) svg += `<path d="${tiePath(p1.x + 11, p2.x - 11, p1.y, p1.stemUp)}" stroke-width="1.6"/>`;
+      else if (p1) svg += `<path d="${tiePath(p1.x + 11, Math.min(TOTAL_W - 16, p1.x + 62), p1.y, p1.stemUp)}" stroke-width="1.6"/>`;
+      else if (p2) svg += `<path d="${tiePath(Math.max(10, p2.x - 62), p2.x - 11, p2.y, p2.stemUp)}" stroke-width="1.6"/>`;
     });
     slurSpans.forEach((span) => {
       const present = [];
@@ -1342,7 +1341,7 @@ function buildStaffSvg(o) {
       const x1 = pos.has(span.start) ? first.x - 2 : notesStartX;
       const x2 = pos.has(span.end) ? last.x + 2 : lastX;
       if (x2 - x1 < 12) return;
-      const topY = Math.min(...present.map((p) => (p.stemUp ? p.y - 42 : p.y - 16)));
+      const topY = Math.min(...present.map((p) => (p.stemUp ? p.y - 60 : p.y - 20)));
       const ey = Math.max(topY - 8, rowTop + 12);
       const cy = Math.max(topY - 26, rowTop + 2);
       svg += `<path d="M ${x1} ${ey} Q ${(x1 + x2) / 2} ${cy} ${x2} ${ey}" stroke-width="1.6"/>`;
@@ -1357,7 +1356,7 @@ function buildStaffSvg(o) {
 "use strict";
 /* ================= アプリ本体（App.tsx の移植） =================
    本家との唯一の違い：保存先がサーバーではなく localStorage。
-   曲の保存・自動保存・下書き復元・写真の保持はすべて端末内で行う。 */
+   曲の保存・自動保存・下書き復元はすべて端末内で行う。 */
 const VIOLIN_MIN = 55; // G3
 const VIOLIN_MAX = 112; // E8
 const TEMPO_MIN = 10;
@@ -1390,7 +1389,7 @@ let pieceSeq = piecesStore.reduce((m, p) => Math.max(m, p.id), 0);
 function persistPieces() { return lsSet(LS_PIECES, piecesStore); }
 function sortedPieces() { return [...piecesStore].sort((a, b) => compareNameText(a.title, b.title)); }
 
-/* ---- 下書き（本家の EditorDraft と同じ形＋未保存の写真） ---- */
+/* ---- 下書き ---- */
 function loadDraft() {
   const p = lsGet(LS_DRAFT);
   if (!p || !Array.isArray(p.notes)) return null;
@@ -1403,7 +1402,6 @@ function loadDraft() {
     notes: p.notes,
     pieceId: typeof p.pieceId === "number" ? p.pieceId : null,
     savedSnapshot: typeof p.savedSnapshot === "string" ? p.savedSnapshot : "",
-    pendingImages: Array.isArray(p.pendingImages) ? p.pendingImages : [],
   };
 }
 const draft0 = loadDraft();
@@ -1439,12 +1437,6 @@ const S = {
   showAllShare: false,
   notice: null,
   confirmReq: null,
-  pieceImages: [],
-  pendingImages: draft0?.pendingImages ?? [],
-  imageIndex: 0,
-  imageExpanded: false,
-  imageMsg: null,
-  imageSaving: false,
   isPlaying: false,
   playbackFrom: 0,
   playingIndex: null,
@@ -1467,18 +1459,12 @@ let pendingDeletePiece = null;
 let pendingDeleteTimer = null;
 let autosaveTimer = null;
 
-/* 下書き復元時：開いていた曲の写真を取り戻す */
-if (S.pieceId != null) {
-  const p = piecesStore.find((x) => x.id === S.pieceId);
-  if (p) S.pieceImages = p.images ?? [];
-}
-
 const $ = (id) => document.getElementById(id);
 const perMeasure = () => beatsPerMeasure(S.tsNum, S.tsDen);
 const effectiveTitle = () => S.title.trim() || "無題";
 const isWide = () => S.rotated || S.autoWide;
 const isDense = () => S.rotated;
-const measuresPerRow = () => (S.rotated ? 5 : isWide() ? 4 : 3);
+const measuresPerRow = () => 9999;
 function currentRange() {
   if (S.selected == null || S.rangeEnd == null) return null;
   if (S.selected < 0 || S.selected >= S.notes.length || S.rangeEnd < 0 || S.rangeEnd >= S.notes.length || S.rangeEnd === S.selected) return null;
@@ -1496,7 +1482,7 @@ function wouldLoseWork() { return S.notes.length > 0 && (S.pieceId == null || S.
 function persistDraft() {
   lsSet(LS_DRAFT, {
     title: S.title, bpm: S.bpm, tsNum: S.tsNum, tsDen: S.tsDen, keySig: S.keySig,
-    notes: S.notes, pieceId: S.pieceId, savedSnapshot, pendingImages: S.pendingImages,
+    notes: S.notes, pieceId: S.pieceId, savedSnapshot,
   });
 }
 
@@ -1510,7 +1496,6 @@ function saveAsNew() {
     timeSigDen: S.tsDen,
     keySig: S.keySig,
     notes: S.notes,
-    images: S.pendingImages.map((p) => ({ url: p.previewUrl, mimeType: p.mimeType })),
     updatedAt: new Date().toISOString(),
   };
   piecesStore = [...piecesStore, piece];
@@ -1522,9 +1507,6 @@ function saveAsNew() {
   }
   S.saveError = null;
   S.pieceId = piece.id;
-  S.pieceImages = piece.images;
-  S.pendingImages = [];
-  S.imageIndex = 0;
   savedSnapshot = snapshotNow();
   persistDraft();
   renderAll();
@@ -1711,6 +1693,7 @@ function handleSelectNote(index) {
     S.pickingRangeEnd = false;
     const n = S.notes[index];
     renderAll();
+    ensureNoteVisible(index, { smooth: true });
     if (!S.isPlaying && n && !n.isRest && n.midi != null) { try { player.preview(n.midi, INPUT_PREVIEW_SEC); } catch (e) {} }
     return;
   }
@@ -1718,6 +1701,7 @@ function handleSelectNote(index) {
   S.rangeEnd = null;
   const n = S.notes[index];
   renderAll();
+  ensureNoteVisible(index, { smooth: true });
   if (!S.isPlaying && n && !n.isRest && n.midi != null) { try { player.preview(n.midi, INPUT_PREVIEW_SEC); } catch (e) {} }
 }
 
@@ -1726,6 +1710,7 @@ function stopPlayback() {
   player.stop();
   S.isPlaying = false; S.playingIndex = null; S.countInLeft = null; S.playbackFrom = 0;
   S.isMetroOnly = false; S.metroBeat = null;
+  _lastFollowKey = S.selected != null ? "s:" + S.selected + ":" + S.notes.length : "";
   renderStaffAndDock();
 }
 function stopMetroOnly() {
@@ -1756,7 +1741,7 @@ function startPlayback(fromIndex, toIndex) {
     beatsPerMeasure: perMeasure(),
     onNoteStart: (idx) => { S.playingIndex = idx; S.countInLeft = null; renderStaffAndDock(); followPlaying(); },
     onCountIn: (left) => { S.countInLeft = left; updateDock(); },
-    onEnd: () => { S.isPlaying = false; S.playingIndex = null; S.countInLeft = null; S.playbackFrom = 0; renderStaffAndDock(); },
+    onEnd: () => { S.isPlaying = false; S.playingIndex = null; S.countInLeft = null; S.playbackFrom = 0; _lastFollowKey = S.selected != null ? "s:" + S.selected + ":" + S.notes.length : ""; renderStaffAndDock(); },
   });
   S.playbackFrom = start;
   S.isPlaying = true;
@@ -1770,27 +1755,52 @@ function playFromSelected() {
   else startPlayback(S.selected);
 }
 let followedRow = -1;
+let _lastFollowKey = "";
+function ensureNoteVisible(idx, opts) {
+  const smooth = !opts || opts.smooth !== false;
+  if (idx == null || idx < 0) return;
+  requestAnimationFrame(() => {
+    const wrap = document.getElementById("staffScroll");
+    const sec = $("staffSec");
+    const mainScroller = $("scroll");
+    if (!wrap || !sec) return;
+    const noteEl = wrap.querySelector('[data-note-idx="' + idx + '"]');
+    if (!noteEl) return;
+    const wrapRect = wrap.getBoundingClientRect();
+    const noteRect = noteEl.getBoundingClientRect();
+    const margin = 56;
+    let targetLeft = wrap.scrollLeft;
+    if (noteRect.left < wrapRect.left + margin) {
+      targetLeft = wrap.scrollLeft - (wrapRect.left + margin - noteRect.left);
+    } else if (noteRect.right > wrapRect.right - margin) {
+      targetLeft = wrap.scrollLeft + (noteRect.right - (wrapRect.right - margin));
+    }
+    if (Math.abs(targetLeft - wrap.scrollLeft) > 1) {
+      wrap.scrollTo({ left: Math.max(0, targetLeft), behavior: smooth ? "smooth" : "auto" });
+    }
+    if (mainScroller) {
+      const secRect = sec.getBoundingClientRect();
+      const mainRect = mainScroller.getBoundingClientRect();
+      if (secRect.top < mainRect.top + 6 || secRect.bottom > mainRect.bottom - 6) {
+        let topPos = 0, node = sec;
+        while (node && node !== mainScroller) { topPos += node.offsetTop || 0; node = node.offsetParent; }
+        mainScroller.scrollTo({ top: Math.max(0, topPos - 10), behavior: smooth ? "smooth" : "auto" });
+      }
+    }
+  });
+}
+function maybeFollowCursor(force) {
+  if (S.libraryOpen) return;
+  const idx = (S.isPlaying && S.playingIndex != null) ? S.playingIndex : (S.rangeEnd != null ? S.rangeEnd : S.selected);
+  if (idx == null) return;
+  const key = (S.isPlaying ? "p" : "s") + ":" + idx + ":" + S.notes.length;
+  if (!force && key === _lastFollowKey) return;
+  _lastFollowKey = key;
+  ensureNoteVisible(idx, { smooth: true });
+}
 function followPlaying() {
   if (S.playingIndex == null) { followedRow = -1; return; }
-  const row = rowOfNoteIndex(S.notes, perMeasure(), measuresPerRow(), S.playingIndex);
-  if (row === followedRow) return;
-  followedRow = row;
-  const scroller = $("scroll");
-  const sec = $("staffSec");
-  if (!scroller || !sec) return;
-  let top = 0, node = sec;
-  while (node && node !== scroller) { top += node.offsetTop || 0; node = node.offsetParent; }
-  const svg = sec.querySelector("svg");
-  if (!svg) return;
-  const scale = (svg.clientWidth || 960) / 960;
-  const rowPx = (isDense() ? S_ROW_H_C : S_ROW_H) * scale;
-  const rowTopPos = top + (svg.offsetTop || 0) + row * rowPx;
-  const rowBottom = rowTopPos + rowPx;
-  const viewH = scroller.clientHeight;
-  let target = null;
-  if (rowBottom > scroller.scrollTop + viewH - 12) target = rowBottom - viewH + 12;
-  else if (rowTopPos < scroller.scrollTop + 12) target = rowTopPos - 12;
-  if (target != null) scroller.scrollTo({ top: Math.max(0, target), behavior: "smooth" });
+  maybeFollowCursor(true);
 }
 
 /* ---- 画面をスリープさせない（再生中のみ） ---- */
@@ -1829,13 +1839,11 @@ function doOpenPiece(piece) {
   S.notes = piece.notes;
   S.pieceId = piece.id;
   S.selected = null; S.rangeEnd = null; S.pickingRangeEnd = false;
-  S.pieceImages = piece.images ?? [];
-  S.pendingImages = [];
-  S.imageIndex = 0; S.imageMsg = null; S.imageExpanded = false;
   undoStack.length = 0;
   savedSnapshot = snapshotNow();
   S.saveError = null; S.savePending = false;
   S.libraryOpen = false;
+  _lastFollowKey = "";
   persistDraft();
   renderAll();
   $("scroll").scrollTo({ top: 0 });
@@ -1859,8 +1867,6 @@ function doNewPiece() {
   S.notes = []; S.pieceId = null;
   S.selected = null; S.rangeEnd = null; S.pickingRangeEnd = false;
   S.inputMode = "insertAfter";
-  S.pieceImages = []; S.pendingImages = [];
-  S.imageIndex = 0; S.imageMsg = null; S.imageExpanded = false;
   S.saveError = null; S.savePending = false;
   undoStack.length = 0;
   savedSnapshot = "";
@@ -1899,8 +1905,6 @@ function doImportShareText() {
   S.notes = importedNotes;
   S.pieceId = null;
   S.selected = null; S.rangeEnd = null; S.pickingRangeEnd = false;
-  S.pieceImages = []; S.pendingImages = [];
-  S.imageIndex = 0; S.imageMsg = null; S.imageExpanded = false;
   S.saveError = null; S.savePending = false;
   undoStack.length = 0;
   savedSnapshot = "";
@@ -1954,7 +1958,7 @@ function commitPendingDelete() {
     piecesStore = piecesStore.filter((x) => x.id !== p.id);
     persistPieces();
     if (p.id === S.pieceId) {
-      S.pieceId = null; S.pieceImages = []; S.imageIndex = 0;
+      S.pieceId = null;
       savedSnapshot = "";
       persistDraft();
     }
@@ -1997,7 +2001,6 @@ function exportBackupFile() {
       timeSigDen: p.timeSigDen,
       keySig: p.keySig,
       notes: p.notes,
-      images: p.images ?? [],
       updatedAt: p.updatedAt,
     })),
   };
@@ -2045,7 +2048,6 @@ function importBackupFile(file) {
         timeSigDen: typeof p.timeSigDen === "number" ? p.timeSigDen : 4,
         keySig: typeof p.keySig === "number" ? p.keySig : 0,
         notes: p.notes.slice(0, MAX_NOTES),
-        images: Array.isArray(p.images) ? p.images.filter((im) => im && typeof im.url === "string") : [],
         updatedAt: typeof p.updatedAt === "string" ? p.updatedAt : new Date().toISOString(),
       });
     }
@@ -2099,7 +2101,6 @@ function importPiecesFromShareChunks(chunks) {
       timeSigDen: parsed.timeSigDen ?? 4,
       keySig: parsed.keySig ?? 0,
       notes,
-      images: [],
       updatedAt: new Date().toISOString(),
     });
   }
@@ -2145,155 +2146,11 @@ function importBulkShareText() {
   showNotice(res.message);
 }
 
-/* ---- 元の楽譜（写真・PDF） ---- */
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = reject;
-    r.readAsDataURL(file);
-  });
-}
-function isPdfFile(file) { return file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf"); }
-async function prepareImage(file) {
-  try {
-    const bmp = await createImageBitmap(file);
-    const maxDim = 1600;
-    const scale = Math.min(1, maxDim / Math.max(bmp.width, bmp.height));
-    if (scale >= 1 && (file.type === "image/jpeg" || file.type === "image/png") && file.size < 2_500_000) {
-      return { dataUrl: await fileToDataUrl(file), mimeType: file.type };
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bmp.width * scale));
-    canvas.height = Math.max(1, Math.round(bmp.height * scale));
-    const g = canvas.getContext("2d");
-    if (!g) return { dataUrl: await fileToDataUrl(file), mimeType: file.type };
-    g.fillStyle = "#ffffff";
-    g.fillRect(0, 0, canvas.width, canvas.height);
-    g.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.87);
-    return { dataUrl, mimeType: "image/jpeg" };
-  } catch {
-    return { dataUrl: await fileToDataUrl(file), mimeType: file.type || "image/jpeg" };
-  }
-}
-function displayImages() {
-  return S.pieceId != null
-    ? S.pieceImages
-    : S.pendingImages.map((p) => ({ url: p.previewUrl, mimeType: p.mimeType }));
-}
-function attachImage(image) {
-  S.imageMsg = null;
-  if (S.pieceId != null) {
-    const piece = piecesStore.find((p) => p.id === S.pieceId);
-    if (!piece) { S.imageMsg = "曲が見つかりませんでした。"; renderScore(); return; }
-    if ((piece.images ?? []).length >= 6) { S.imageMsg = "元の楽譜は1曲に6件までです。不要なものを削除してから追加してください。"; renderScore(); return; }
-    const prevImages = piece.images ?? [];
-    const nextImages = [...prevImages, { url: image.dataUrl, mimeType: image.mimeType }];
-    piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? { ...p, images: nextImages } : p));
-    if (!persistPieces()) {
-      piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? { ...p, images: prevImages } : p));
-      S.imageMsg = "画像の保存に失敗しました。この端末のブラウザの保存容量がいっぱいの可能性があります。";
-      renderScore();
-      return;
-    }
-    S.pieceImages = nextImages;
-    S.imageIndex = nextImages.length - 1;
-    renderScore();
-    renderLibrary();
-    return;
-  }
-  if (S.pendingImages.length >= 6) { S.imageMsg = "元の楽譜は1曲に6件までです。"; renderScore(); return; }
-  S.pendingImages = [...S.pendingImages, { dataUrl: image.dataUrl, mimeType: image.mimeType, previewUrl: image.dataUrl }];
-  S.imageIndex = S.pendingImages.length - 1;
-  persistDraft();
-  renderScore();
-}
-async function attachImageFile(file) {
-  if (!file) return;
-  if (isPdfFile(file)) {
-    if (file.size > 6_000_000) { S.imageMsg = "PDFが大きすぎます（約6MBまで）。ページ数の少ないPDFにしてください。"; renderScore(); return; }
-    const dataUrl = await fileToDataUrl(file);
-    attachImage({ dataUrl, mimeType: "application/pdf" });
-    return;
-  }
-  const image = await prepareImage(file);
-  attachImage(image);
-}
-function removeCurrentImage() {
-  const imgs = displayImages();
-  const idx = Math.min(S.imageIndex, Math.max(0, imgs.length - 1));
-  if (S.pieceId != null) {
-    S.confirmReq = {
-      text: "この元の楽譜を削除しますか？削除すると元には戻せません。",
-      label: "削除する",
-      action: () => {
-        const piece = piecesStore.find((p) => p.id === S.pieceId);
-        if (!piece) return;
-        const nextImages = (piece.images ?? []).filter((_, i) => i !== idx);
-        piecesStore = piecesStore.map((p) => (p.id === S.pieceId ? { ...p, images: nextImages } : p));
-        persistPieces();
-        S.pieceImages = nextImages;
-        S.imageIndex = 0;
-        S.imageExpanded = false;
-        renderAll();
-      },
-    };
-    renderConfirm();
-  } else {
-    S.pendingImages = S.pendingImages.filter((_, i) => i !== idx);
-    S.imageIndex = 0;
-    S.imageExpanded = false;
-    persistDraft();
-    renderAll();
-  }
-}
-
 /* ================= 描画 ================= */
 function toggleSec(key) { S.closedSecs = { ...S.closedSecs, [key]: !S.closedSecs[key] }; renderAll(); }
 function foldBtn(key, label) {
   const closed = !!S.closedSecs[key];
   return `<button type="button" onclick="A.toggleSec('${key}')" aria-expanded="${!closed}" aria-label="${label}を開閉" class="btn-toggle-sm">${closed ? "▸ ひらく" : "▾ たたむ"}</button>`;
-}
-
-function renderScore() {
-  const el = $("scoreSec");
-  if (!el) return;
-  const imgs = displayImages();
-  const idx = Math.min(S.imageIndex, Math.max(0, imgs.length - 1));
-  const cur = imgs[idx];
-  const closed = !!S.closedSecs.score;
-  let body = "";
-  if (!closed) {
-    if (S.imageMsg) body += `<p style="margin-top:8px;border-radius:8px;background:var(--surface-2);padding:8px 12px;font-size:13px" role="status">${esc(S.imageMsg)}</p>`;
-    if (cur) {
-      if (cur.mimeType === "application/pdf") {
-        body += `<div style="margin-top:8px;overflow:hidden;border-radius:8px;border:1px solid var(--border);background:var(--paper)">
-          <iframe src="${cur.url}" title="元の楽譜（PDF）" style="width:100%;height:340px;border:0;display:block"></iframe>
-          <p style="margin:0;padding:6px 10px;font-size:11px;color:#7a6a58">PDFが表示されない場合は、追加し直してください。</p></div>`;
-      } else {
-        body += `<button type="button" onclick="A.expandImage()" aria-label="楽譜画像を大きく見る" style="margin-top:8px;display:block;width:100%;overflow:hidden;border-radius:8px;border:1px solid var(--border);padding:0;background:var(--paper)">
-          <img src="${cur.url}" alt="元の楽譜の写真" style="width:100%;object-fit:contain;max-height:${isDense() ? 176 : 320}px;background:var(--paper);display:block" /></button>`;
-      }
-      if (imgs.length > 1) {
-        body += `<div class="thumb-row" role="group" aria-label="元の楽譜の切り替え">` + imgs.map((img, i) =>
-          `<button type="button" class="thumb${i === idx ? " on" : ""}" onclick="A.setImageIndex(${i})" aria-label="元の楽譜${i + 1}件目を表示" aria-pressed="${i === idx}">`
-          + (img.mimeType === "application/pdf" ? `<span style="font-size:12px;font-weight:700;color:var(--accent)">PDF</span>` : `<img src="${img.url}" alt="" />`)
-          + `</button>`).join("") + `</div>`;
-      }
-    }
-  }
-  el.innerHTML = `
-    <div class="sec-head">
-      <h2 class="font-score" style="font-weight:700;font-size:${isDense() ? 13 : 14}px;margin:0">元の楽譜${imgs.length > 0 ? `<span style="margin-left:6px;font-size:12px;font-weight:400;color:var(--dim)">${imgs.length}件${S.pieceId == null ? "（曲を保存すると一緒に保存されます）" : ""}</span>` : ""}</h2>
-      <span style="flex:1"></span>
-      <label class="btn-toggle-sm" style="cursor:pointer;display:inline-block">${imgs.length > 0 ? "写真・PDFを追加" : "楽譜の写真・PDFを追加"}
-        <input type="file" accept="image/*,application/pdf,.pdf" aria-label="元の楽譜の画像・PDFファイル" class="sr-only" onchange="A.attachFile(this)" />
-      </label>
-      ${cur ? `<button type="button" onclick="A.expandImage()" class="btn-toggle-sm">大きく見る</button>
-      <button type="button" onclick="A.removeImage()" aria-label="表示中の元の楽譜を削除" class="btn-toggle-sm" style="border-color:var(--red-border);color:var(--red)">これを削除</button>` : ""}
-      ${foldBtn("score", "元の楽譜の表示")}
-    </div>${body}`;
 }
 
 function renderHead() {
@@ -2324,7 +2181,6 @@ function renderHead() {
       <button type="button" onclick="A.toggleShare()" aria-expanded="${S.showShare}" class="btn-sm btn-border">テキストで共有</button>
       <button type="button" onclick="A.toggleRotated()" aria-pressed="${S.rotated}" class="btn-sm ${S.rotated ? "btn-accent" : "btn-border"}">${S.rotated ? "縦向きに戻す" : "横向き表示（90°回転）"}</button>
     </div>
-    <p style="margin:4px 0 0;font-size:11px;color:var(--dim)">保存はこの端末のブラウザの中に残ります（別の端末とは別々です）。「保存した曲」の画面から、ファイルに控えを取ったり、テキストでまとめて共有したりできます。</p>
     ${S.showShare ? `
     <section aria-label="テキストで共有" class="card">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
@@ -2375,6 +2231,8 @@ function renderSettings() {
 function renderStaff() {
   const el = $("staffSec");
   if (!el) return;
+  const prevScroll = document.getElementById("staffScroll");
+  const prevLeft = prevScroll ? prevScroll.scrollLeft : null;
   const range = currentRange();
   const mc = groupMeasures(S.notes, perMeasure()).length;
   const svg = buildStaffSvg({
@@ -2383,7 +2241,9 @@ function renderStaff() {
     measuresPerRow: measuresPerRow(), compact: isDense(),
     rangeStart: range ? range.lo : null, rangeEnd: range ? range.hi : null,
   });
-  el.innerHTML = svg + `<div class="staff-count"><span aria-label="全${S.notes.length}音、上限${MAX_NOTES}音、${mc}小節">全${S.notes.length}音 / ${MAX_NOTES}音 ・ ${mc}小節${S.notes.length >= MAX_NOTES ? "（上限です）" : S.notes.length >= MAX_NOTES - 50 ? `（あと${MAX_NOTES - S.notes.length}音）` : ""}</span></div>`;
+  el.innerHTML = `<div id="staffScroll" class="staff-scroll">${svg}</div>` + `<div class="staff-count"><span aria-label="全${S.notes.length}音、上限${MAX_NOTES}音、${mc}小節">全${S.notes.length}音 / ${MAX_NOTES}音 ・ ${mc}小節${S.notes.length >= MAX_NOTES ? "（上限です）" : S.notes.length >= MAX_NOTES - 50 ? `（あと${MAX_NOTES - S.notes.length}音）` : ""}</span></div>`;
+  const newScroll = document.getElementById("staffScroll");
+  if (newScroll && prevLeft != null) newScroll.scrollLeft = prevLeft;
 }
 
 function renderDetail() {
@@ -2517,7 +2377,7 @@ function renderLibrary() {
           `<li class="lib-item" style="padding-left:${indent}px">
             <button type="button" onclick="A.openPiece(${p.id})" aria-label="${esc(p.title)}を開く" style="min-width:0;flex:1;text-align:left;padding:0">
               <span style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500">${esc(place || p.title)}</span>
-              <span style="display:block;font-size:12px;color:var(--dim)">${p.notes.length}音 ・ ♩=${p.bpm} ・ ${new Date(p.updatedAt).toLocaleDateString("ja-JP")}${(p.images ?? []).length > 0 ? ` ・ 元の楽譜${p.images.length}件` : ""}</span>
+              <span style="display:block;font-size:12px;color:var(--dim)">${p.notes.length}音 ・ ♩=${p.bpm} ・ ${new Date(p.updatedAt).toLocaleDateString("ja-JP")}</span>
             </button>
             ${p.id === S.pieceId ? `<span class="chip" style="flex-shrink:0;background:var(--accent-soft);color:var(--accent)">開いている曲</span>` : ""}
             <button type="button" aria-label="${esc(p.title)}を削除" onclick="A.deletePiece(${p.id})" style="flex-shrink:0;border-radius:8px;border:1px solid var(--border);padding:6px 12px;font-size:12px">削除</button>
@@ -2544,7 +2404,7 @@ function renderLibrary() {
   }
   const backup = `<section aria-label="控え（バックアップ）" class="card">
       <div style="font-size:13px;font-weight:700">控えを取る・戻す</div>
-      <p style="margin:4px 0 0;font-size:12px;color:var(--dim);line-height:1.6">保存した曲と元の楽譜の写真を、ぜんぶまとめて1つのファイルに控えられます。ブラウザのデータを消して曲が消えてしまっても、このファイルがあれば戻せます。</p>
+      <p style="margin:4px 0 0;font-size:12px;color:var(--dim);line-height:1.6">保存した曲を、ぜんぶまとめて1つのファイルに控えられます。ブラウザのデータを消して曲が消えてしまっても、このファイルがあれば戻せます。</p>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
         <button type="button" onclick="A.exportBackup()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶファイルに保存</button>
         <label class="btn-sm btn-border" style="cursor:pointer;display:inline-block">ファイルから戻す
@@ -2577,28 +2437,7 @@ function renderLibrary() {
     </div>${shareAll}${backup}${body}<div style="height:40px"></div>`;
 }
 
-function renderViewer() {
-  const root = $("viewerRoot");
-  const imgs = displayImages();
-  const idx = Math.min(S.imageIndex, Math.max(0, imgs.length - 1));
-  const cur = imgs[idx];
-  if (!S.imageExpanded || !cur) { root.innerHTML = ""; return; }
-  root.innerHTML = `<div class="overlay viewer-bg" role="dialog" aria-modal="true" aria-label="元の楽譜を大きく表示">
-    <div style="display:flex;align-items:center;gap:8px;padding:12px 12px 8px;padding-top:calc(12px + env(safe-area-inset-top, 0px))">
-      <span style="font-size:14px;font-weight:600;color:#fff">元の楽譜${imgs.length > 1 ? `（${idx + 1} / ${imgs.length}）` : ""}</span>
-      <span style="flex:1"></span>
-      ${imgs.length > 1 ? `<button type="button" onclick="A.setImageIndex(${(idx - 1 + imgs.length) % imgs.length})" aria-label="前の元の楽譜" style="border-radius:8px;background:rgba(255,255,255,.15);padding:8px 12px;font-size:14px;font-weight:600;color:#fff">← 前</button>
-      <button type="button" onclick="A.setImageIndex(${(idx + 1) % imgs.length})" aria-label="次の元の楽譜" style="border-radius:8px;background:rgba(255,255,255,.15);padding:8px 12px;font-size:14px;font-weight:600;color:#fff">次 →</button>` : ""}
-      <button type="button" onclick="A.closeViewer()" aria-label="大きく表示を閉じる" style="border-radius:8px;background:#fff;padding:8px 12px;font-size:14px;font-weight:700;color:#000">閉じる</button>
-    </div>
-    <div style="min-height:0;flex:1;overflow:auto;padding-bottom:env(safe-area-inset-bottom, 0px)">
-      ${cur.mimeType === "application/pdf"
-        ? `<iframe src="${cur.url}" title="元の楽譜（PDF・拡大表示）" style="width:100%;height:100%;min-height:60vh;border:0;background:#fff;display:block"></iframe>`
-        : `<img src="${cur.url}" alt="元の楽譜の写真（拡大表示）" style="margin:0 auto;width:100%;max-width:64rem;display:block" />`}
-    </div></div>`;
-}
-
-function renderStaffAndDock() { renderStaff(); renderSettings(); updateDock(); syncWakeLock(); }
+function renderStaffAndDock() { renderStaff(); renderSettings(); updateDock(); syncWakeLock(); maybeFollowCursor(false); }
 function renderAll() {
   const main = $("mainView"), lib = $("libraryView");
   main.style.display = S.libraryOpen ? "none" : "";
@@ -2606,12 +2445,12 @@ function renderAll() {
   $("dock").style.display = S.libraryOpen ? "none" : "";
   if (S.libraryOpen) renderLibrary();
   else {
-    renderScore(); renderHead(); renderSettings(); renderStaff(); renderDetail(); renderInput(); renderRest();
+    renderHead(); renderSettings(); renderStaff(); renderDetail(); renderInput(); renderRest();
   }
-  renderViewer();
   renderNotice();
   updateDock();
   syncWakeLock();
+  maybeFollowCursor(false);
 }
 
 /* ================= ドック（固定画面） ================= */
@@ -2815,11 +2654,6 @@ function applyLayout() {
 window.A = {
   selectNote: (i) => handleSelectNote(i),
   toggleSec: (k) => toggleSec(k),
-  attachFile: (input) => { void attachImageFile(input.files?.[0]); input.value = ""; },
-  expandImage: () => { S.imageExpanded = true; renderViewer(); },
-  closeViewer: () => { S.imageExpanded = false; renderViewer(); },
-  removeImage: () => removeCurrentImage(),
-  setImageIndex: (i) => { S.imageIndex = i; renderScore(); renderViewer(); },
   titleInput: (v) => { S.title = v; persistDraft(); scheduleAutosave(); },
   save: () => saveAsNew(),
   retrySave: () => retrySave(),
@@ -2966,7 +2800,6 @@ renderHead = function () {
 /* ================= 初期化 ================= */
 function init() {
   $("mainView").innerHTML = `
-    <section id="scoreSec" class="card" aria-label="元の楽譜" style="margin-top:8px"></section>
     <div id="headBlock"></div>
     <div id="settingsBlock"></div>
     <section id="staffSec" class="staff-card" aria-label="五線譜"></section>
