@@ -338,7 +338,8 @@ if (prev) prev.slurEnd = true;
 continue;
 }
 if (rawToken === "{" || rawToken === "｛") { inTriplet = true; continue;}
-if (rawToken === "}" || rawToken === "｝") { inTriplet = false; continue;}
+if (rawToken === "6{" || rawToken === "6｛") { inSextuplet = true; continue;}
+if (rawToken === "}" || rawToken === "｝") { inTriplet = false; inSextuplet = false; continue;}
 if (rawToken === "[" || rawToken === "［") { inSextuplet = true; continue;}
 if (rawToken === "]" || rawToken === "］") { inSextuplet = false; continue;}
 let token = rawToken;
@@ -347,7 +348,8 @@ let phraseBreak = pendingPhraseBreak; pendingPhraseBreak = false;
 let slurEnd = false, tieToNext = false;
 let tripletGroup = inTriplet, closesTriplet = false;
 let sextupletGroup = inSextuplet, closesSextuplet = false;
-if (token.startsWith("{") || token.startsWith("｛")) { tripletGroup = true; inTriplet = true; token = token.slice(1);}
+if (token.startsWith("6{") || token.startsWith("6｛")) { sextupletGroup = true; inSextuplet = true; token = token.slice(2);}
+else if (token.startsWith("{") || token.startsWith("｛")) { tripletGroup = true; inTriplet = true; token = token.slice(1);}
 if (token.startsWith("[") || token.startsWith("［")) { sextupletGroup = true; inSextuplet = true; token = token.slice(1);}
 if (token.startsWith("|") || token.startsWith("｜")) { phraseBreak = true; token = token.slice(1);}
 if (token.startsWith("(")) { slurStart = true; token = token.slice(1);}
@@ -355,7 +357,7 @@ if (token.startsWith("|") || token.startsWith("｜")) { phraseBreak = true; toke
 if (token.endsWith(")")) { slurEnd = true; token = token.slice(0, -1);}
 if (token.endsWith("~")) { tieToNext = true; token = token.slice(0, -1);}
 if (token.endsWith(")")) { slurEnd = true; token = token.slice(0, -1);}
-if (token.endsWith("}") || token.endsWith("｝")) { tripletGroup = true; closesTriplet = true; token = token.slice(0, -1);}
+if (token.endsWith("}") || token.endsWith("｝")) { if (sextupletGroup) { closesSextuplet = true;} else { tripletGroup = true; closesTriplet = true;} token = token.slice(0, -1);}
 if (token.endsWith("]") || token.endsWith("］")) { sextupletGroup = true; closesSextuplet = true; token = token.slice(0, -1);}
 const flags = {
 ...(tieToNext? { tieToNext: true}: {}),
