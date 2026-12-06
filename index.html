@@ -1303,7 +1303,14 @@ function buildStaffSvg(o) {
         const slotLeft = noteLefts[ni] ?? mx + 12;
         const dividerX = ni === 0 ? mx + 4 : slotLeft + 1;
         svg += `<g data-note-idx="${index}" color="${color}" onclick="A.selectNote(${index})" style="cursor:pointer">`;
-        svg += `<rect x="${x - 22}" y="${rowTop + 6}" width="44" height="${ROW_H_USED - 12}" fill="transparent"/>`;
+        /* タップ判定は見た目の音符より広く取る：左右は隣の音符との
+           ちょうど中間まで（端の音符は小節の端まで）をこの音の範囲とし、
+           隙間も重なりもなく敷き詰める。指が少しずれても、最も近い
+           音符が選ばれるので、隣の音を誤って押しにくくなる。
+           五線譜の表示倍率（0.84）は変えていない。 */
+        const hitL = ni === 0 ? mx : ((noteXs[ni - 1] ?? x) + x) / 2;
+        const hitR = ni === measure.notes.length - 1 ? mx + mw : (x + (noteXs[ni + 1] ?? x)) / 2;
+        svg += `<rect x="${hitL}" y="${rowTop + 6}" width="${Math.max(1, hitR - hitL)}" height="${ROW_H_USED - 12}" fill="transparent"/>`;
         if (note.phraseBreak) {
           svg += `<line x1="${dividerX}" x2="${dividerX}" y1="${rowTop + STAFF_TOP_USED - 10}" y2="${staffBottom + 10}" stroke="#dc2626" stroke-width="5" stroke-dasharray="15 10" stroke-linecap="round"/>`;
         }
