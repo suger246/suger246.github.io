@@ -92,7 +92,7 @@ input, select, textarea { font: inherit; color: inherit;}
 
 /* ---- staff ---- */
 .staff-card { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); margin-top: 8px; padding: 6px; background: var(--paper);}
-.staff-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.staff-scroll { overflow-x: hidden; overflow-y: visible; -webkit-overflow-scrolling: touch; }
 .staff-scroll svg { display: block; }
 .staff-count { display: flex; justify-content: flex-end; padding: 4px 6px 2px;}
 .staff-count span { font-size: 11px; font-weight: 600; color: #5c4f3a; font-variant-numeric: tabular-nums;}
@@ -1071,17 +1071,15 @@ function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
 const SW = 960;
 const S_LINE_GAP = 16, S_STAFF_TOP = 172, S_ROW_H = 300;
 const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
-/* 表示倍率：本家と実機で見た目が揃う倍率（2026-12-06 実機スクショ再実測）。
-   本家は viewBox 幅960 をスマホでは幅475pxで表示するので、五線の間隔は
-   11 × 475/960 ≒ 5.4 CSS px（実測 16.3 物理px ÷3 でも一致）。
-   前回の 0.68 は本家の間隔を約2倍に誤測した値で、画面では 10.9px に
-   なっていた（本家の約2倍）。この版の単位間隔は16なので、
-   本家に一致する倍率は 5.4/16 ≒ 0.34。音符どうしの画面上の間隔も本家とほぼ同じ
-   （4分音符1つ ≒ 34px）になり、タップ判定は隣との中間まで敷き詰めて
+/* 表示倍率：全段表示（段ごとに折り返して縦に並べる）に合わせて、
+   従来の 0.34 から少しだけ小さくした 0.30。五線の間隔は
+   16 × 0.30 ≒ 4.8 CSS px、4分音符1つは約30px になる。
+   以前より一回り小さい分、1段に収まる小節数が増え、曲全体を
+   見渡しやすくなる。タップ判定は隣との中間まで敷き詰めて
    あるので最も近い音が選ばれる。追随スクロールは実座標で測るため、
    この変更の影響を受けない。 */
-const STAFF_DISPLAY_SCALE = 0.34;
-const STAFF_DISPLAY_SCALE_C = 0.54;
+const STAFF_DISPLAY_SCALE = 0.30;
+const STAFF_DISPLAY_SCALE_C = 0.48;
 function staffDisplayScale(compact) { return compact ? STAFF_DISPLAY_SCALE_C : STAFF_DISPLAY_SCALE; }
 function stepToY(step, rowTop, compact) {
   const topLineStep = BOTTOM_LINE_STEP + 8;
@@ -1172,9 +1170,31 @@ function buildStaffSvg(o) {
   const STAFF_TOP_USED = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
   const LINE_GAP_USED = compact ? S_LINE_GAP_C : S_LINE_GAP;
   const measures = groupMeasures(notes, perMeasure);
+  /* 全段表示：小節を段ごとに折り返し、全段を最初から開いて縦に並べる。
+     折りたたみや「開く」操作はなく、曲全体がそのまま見渡せる。
+     1段の目標幅（SVG単位）を超えたら次の段へ送る。音の密度が高い
+     小節は1段に1小節、軽い小節は1段に2小節程度が目安になる。 */
+  const ROW_TARGET_W = 1180;
   const rows = [];
-  // 大きく表示して横スクロールで見る：全小節を1段に並べる
-  if (measures.length > 0) rows.push(measures);
+  if (measures.length > 0) {
+    const rawOf = (m) => m.notes.reduce((sum, n) => sum + 42 + n.note.beats * 57, 0) + 22;
+    const keyCount0 = Math.abs(keySig);
+    const firstStart0 = 68 + keyCount0 * 16 + 8 + 42;
+    const nextStart0 = 68 + keyCount0 * 16 + 20;
+    let curRow = [];
+    let curW = firstStart0;
+    measures.forEach((m, mi) => {
+      const w = rawOf(m);
+      if (curRow.length > 0 && curW + w > ROW_TARGET_W) {
+        rows.push(curRow);
+        curRow = [];
+        curW = nextStart0;
+      }
+      curRow.push(m);
+      curW += w;
+    });
+    if (curRow.length > 0) rows.push(curRow);
+  }
   if (rows.length === 0) rows.push([]);
 
   const slurSpans = [];
@@ -1191,16 +1211,20 @@ function buildStaffSvg(o) {
   const _clefX0 = 12, _keyX0 = 68;
   const _timeSigX0 = _keyX0 + keyWidth + 8;
   const _notesStartX0 = _timeSigX0 + 42;
-  const _rawAll = measures.map((m) => m.notes.reduce((sum, n) => sum + 42 + n.note.beats * 57, 0) + 22);
-  const _totalRaw = _rawAll.reduce((a, b) => a + b, 0);
-  /* 最小幅は表示倍率に合わせて取る：倍率を下げても、空の五線譜が
-     カード幅いっぱいに伸びる見た目（従来 560×0.68 ≒ 381px）を保つ */
-  const TOTAL_W = Math.max(Math.round(381 / staffDisplayScale(compact)), _notesStartX0 + _totalRaw + 28);
+  /* 幅は「一番長い段」に合わせる（全小節の合計ではない）。
+     空の五線譜でもカード幅近くまで伸びるよう最小幅も取る。 */
+  let _maxRowW = 0;
+  rows.forEach((rowMeasures, ri) => {
+    const startX = ri === 0 ? _notesStartX0 : _keyX0 + keyWidth + 20;
+    const w = startX + rowMeasures.reduce((s, m) => s + m.notes.reduce((sum, n) => sum + 42 + n.note.beats * 57, 0) + 22, 0) + 28;
+    if (w > _maxRowW) _maxRowW = w;
+  });
+  const TOTAL_W = Math.max(Math.round(340 / staffDisplayScale(compact)), _maxRowW);
   const TOTAL_H = rows.length * ROW_H_USED + 8;
   const displayScale = staffDisplayScale(compact);
   const DISP_W = Math.round(TOTAL_W * displayScale);
   const DISP_H = Math.round(TOTAL_H * displayScale);
-  let svg = `<svg viewBox="0 0 ${TOTAL_W} ${TOTAL_H}" width="${DISP_W}" height="${DISP_H}" style="width:${DISP_W}px;height:${DISP_H}px;max-width:none;display:block;color:#211812" role="img" aria-label="楽譜">`;
+  let svg = `<svg viewBox="0 0 ${TOTAL_W} ${TOTAL_H}" width="${DISP_W}" height="${DISP_H}" style="width:${DISP_W}px;height:auto;max-width:100%;display:block;color:#211812" role="img" aria-label="楽譜">`;
   rows.forEach((rowMeasures, rowIdx) => {
     const rowTop = rowIdx * ROW_H_USED;
     const isFirstRow = rowIdx === 0;
@@ -1242,7 +1266,7 @@ function buildStaffSvg(o) {
     svg += `<g data-row="${rowIdx}">`;
     for (let li = 0; li < 5; li++) {
       const y = rowTop + STAFF_TOP_USED + li * LINE_GAP_USED;
-      svg += `<line x1="6" x2="${TOTAL_W - 6}" y1="${y}" y2="${y}" stroke="currentColor" stroke-width="1.4" opacity="0.75"/>`;
+      svg += `<line x1="6" x2="${lastX + 8}" y1="${y}" y2="${y}" stroke="currentColor" stroke-width="1.4" opacity="0.75"/>`;
     }
     svg += `<text x="${clefX}" y="${rowTop + STAFF_TOP_USED + (compact ? 42 : 54)}" font-size="${compact ? 68 : 84}" class="font-music" fill="currentColor">𝄞</text>`;
     for (let i = 0; i < keyCount; i++) {
@@ -1255,8 +1279,12 @@ function buildStaffSvg(o) {
         + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 46 : 58)}" font-size="${compact ? 24 : 29}" text-anchor="middle">${o.timeSigDen}</text></g>`;
     }
     const staffBottom = rowTop + STAFF_TOP_USED + LINE_GAP_USED * 4;
-    svg += `<line x1="${lastX + 2}" x2="${lastX + 2}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.4"/>`;
-    svg += `<line x1="${lastX + 6}" x2="${lastX + 6}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="3.4"/>`;
+    if (rowIdx === rows.length - 1) {
+      svg += `<line x1="${lastX + 2}" x2="${lastX + 2}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.4"/>`;
+      svg += `<line x1="${lastX + 6}" x2="${lastX + 6}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="3.4"/>`;
+    } else {
+      svg += `<line x1="${lastX + 2}" x2="${lastX + 2}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.2" opacity="0.8"/>`;
+    }
 
     laidMeasures.forEach(({ measure, mx, mw, noteLefts, noteXs }, mi) => {
       svg += "<g>";
@@ -1483,7 +1511,7 @@ const perMeasure = () => beatsPerMeasure(S.tsNum, S.tsDen);
 const effectiveTitle = () => S.title.trim() || "無題";
 const isWide = () => S.autoWide;
 const isDense = () => false;
-const measuresPerRow = () => 9999;
+const measuresPerRow = () => 2;
 function currentRange() {
   if (S.selected == null || S.rangeEnd == null) return null;
   if (S.selected < 0 || S.selected >= S.notes.length || S.rangeEnd < 0 || S.rangeEnd >= S.notes.length || S.rangeEnd === S.selected) return null;
@@ -1801,12 +1829,13 @@ function ensureNoteVisible(idx, opts) {
       wrap.scrollTo({ left: Math.max(0, targetLeft), behavior: smooth ? "smooth" : "auto" });
     }
     if (mainScroller) {
-      const secRect = sec.getBoundingClientRect();
+      /* 全段表示では段が縦に並ぶため、五線譜の枠ではなく
+         「選んだ音そのもの」が見える位置まで縦スクロールする */
       const mainRect = mainScroller.getBoundingClientRect();
-      if (secRect.top < mainRect.top + 6 || secRect.bottom > mainRect.bottom - 6) {
-        let topPos = 0, node = sec;
-        while (node && node !== mainScroller) { topPos += node.offsetTop || 0; node = node.offsetParent; }
-        mainScroller.scrollTo({ top: Math.max(0, topPos - 10), behavior: smooth ? "smooth" : "auto" });
+      const vMargin = 72;
+      if (noteRect.top < mainRect.top + vMargin || noteRect.bottom > mainRect.bottom - vMargin) {
+        const delta = noteRect.top - mainRect.top - vMargin;
+        mainScroller.scrollTo({ top: Math.max(0, mainScroller.scrollTop + delta), behavior: smooth ? "smooth" : "auto" });
       }
     }
   });
@@ -2282,7 +2311,8 @@ function renderDetail() {
     `<button type="button" onclick="A.rangeDuration(${d.beats},2)" aria-label="範囲の長さを${d.label}にまとめて変更" class="len-btn" style="background:var(--surface)">${d.label}</button>`).join("");
   el.innerHTML = `
     <div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px">
-      <span style="font-size:12px;color:var(--dim)">${S.selected + 1}音目</span>
+      <span class="font-score" style="font-size:16px;font-weight:700">${S.selected + 1}音目</span>
+      <span style="font-size:12px;color:var(--dim)">${note.isRest || note.midi == null ? "休符" : esc(noteName(note.midi, S.keySig)) + "（" + esc(solfege(note.midi, S.keySig)) + "）"} ・ ${esc(durationLabel(note.beats, !!note.triplet, !!note.sextuplet))}</span>
       <span style="flex:1"></span>
       ${foldBtn("detail", "選択中の音の修正欄")}
     </div>
@@ -2436,7 +2466,7 @@ function renderLibrary() {
     </div>${backup}${body}<div style="height:40px"></div>`;
 }
 
-function renderStaffAndDock() { renderStaff(); renderSettings(); updateDock(); syncWakeLock(); maybeFollowCursor(false); }
+function renderStaffAndDock() { renderStaff(); renderSettings(); renderDetail(); updateDock(); syncWakeLock(); maybeFollowCursor(false); }
 function renderAll() {
   const main = $("mainView"), lib = $("libraryView");
   main.style.display = S.libraryOpen ? "none" : "";
