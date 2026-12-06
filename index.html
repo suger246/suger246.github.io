@@ -1198,9 +1198,10 @@ function buildStaffSvg(o) {
      段の幅（STAFF_W＝本家の 960 を換算）に収まる分だけ小節を
      詰めて段に積む。1段の小節数は曲や小節の密度しだいで自然に
      決まり、2小節の段と3小節の段が混ざることもある。段の右端は
-     揃える：余り幅を音の間隔へ配って右端まで広げるが、引き伸ばしが
-     自然な幅の1.25倍を超える段は無理に広げず自然な幅のままにし、
-     五線はその段の最後の小節線のところで終わる。 */
+     揃える：最後の段以外のすべての段は、余り幅を音の間隔へ配って
+     右端まで届くのに必要な倍率で広げて（または縮めて）右端に揃え、
+     最後の段だけ自然な幅のままにする。五線は各段の最後の小節線の
+     ところで終わる。 */
   const keyCount = Math.abs(keySig);
   const keyWidth = keyCount * 12 * LAYOUT_K;
   const keyX = 52 * LAYOUT_K;
@@ -1254,13 +1255,17 @@ function buildStaffSvg(o) {
     const notesStartX = notesStartXOf(isFirstRow);
     const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + noteSlotW(n.note.beats), 0) + MEASURE_PAD);
     /* 段の右端を揃える：余り幅を音の間隔へ均等に配り、段の終わりを
-       右端（TOTAL_W - 14*LAYOUT_K）に合わせる。ただし引き伸ばしの
-       倍率が自然な幅の1.25倍を超える段は無理に広げず、自然な幅の
-       ままにする（その段の五線は最後の小節線で終わる）。1小節だけで
-       段の幅を超える場合は、その段を収まるところまで縮める。 */
+       右端（TOTAL_W - 14*LAYOUT_K）に合わせる。引き伸ばしの倍率に
+       上限はなく、最後の段以外のすべての段は右端まで届くのに必要な
+       倍率で広げて（または縮めて）揃える。最後の段だけは自然な幅の
+       ままにする。五線は各段の最後の小節線のところで終わる。 */
     const rawTotal = rawWidths.reduce((a, b) => a + b, 0) || 1;
     const fitScale = (TOTAL_W - notesStartX - 14 * LAYOUT_K) / rawTotal;
-    const scale = fitScale < 1 ? fitScale : fitScale <= 1.25 ? fitScale : 1;
+    /* 最終段だけ自然な幅のまま（ただし1小節だけで幅を超える場合は
+       収まるところまで縮める）。それ以外の段は上限なしで、右端に
+       届くのに必要な倍率で広げて（または縮めて）右端に揃える。 */
+    const isLastRow = rowIdx === rows.length - 1;
+    const scale = isLastRow ? (fitScale < 1 ? fitScale : 1) : fitScale;
     const widths = rawWidths.map((w) => w * scale);
     let measureX = notesStartX;
     const measureLayouts = rowMeasures.map((m, mi) => {
