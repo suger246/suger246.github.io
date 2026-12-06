@@ -2198,11 +2198,11 @@ function renderHead() {
       ${saveHtml}
       <button type="button" onclick="A.openLibrary()" class="btn-sm btn-border">保存した曲（${pieces.length}）</button>
       <button type="button" onclick="A.newPiece()" class="btn-sm btn-border">新規</button>
-      <button type="button" onclick="A.toggleShare()" aria-expanded="${S.showShare}" class="btn-sm btn-border">テキストで共有</button>
+      <button type="button" onclick="A.toggleShare()" aria-expanded="${S.showShare}" class="btn-sm btn-border">テキスト入力・共有</button>
       <button type="button" onclick="A.toggleRotated()" aria-pressed="${S.rotated}" class="btn-sm ${S.rotated ? "btn-accent" : "btn-border"}">${S.rotated ? "縦向きに戻す" : "横向き表示（90°回転）"}</button>
     </div>
     ${S.showShare ? `
-    <section aria-label="テキストで共有" class="card">
+    <section aria-label="テキスト入力・共有" class="card">
       <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px">
         <span style="font-size:12px;font-weight:600">この曲のテキスト</span>
         <span style="flex:1"></span>
@@ -2439,8 +2439,8 @@ function renderLibrary() {
         </label>
       </div>
     </section>`;
-  const shareAll = `<section aria-label="テキストでまとめて共有" class="card">
-      <div style="font-size:13px;font-weight:700">テキストでまとめて共有</div>
+  const shareAll = `<section aria-label="テキストでまとめて入力・共有" class="card">
+      <div style="font-size:13px;font-weight:700">テキストでまとめて入力・共有</div>
       <p style="margin:4px 0 0;font-size:12px;color:var(--dim);line-height:1.6">保存した曲ぜんぶを、1つのテキストにまとめてコピーできます。LINEやメールで送れば、受け取った人も曲をぜんぶ取り込めます。</p>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
         <button type="button" onclick="A.copyAllShare()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶの曲をまとめてコピー</button>
