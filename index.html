@@ -2442,7 +2442,6 @@ function renderLibrary() {
   }
   const backup = `<section aria-label="控え（バックアップ）" class="card">
       <div style="font-size:13px;font-weight:700">控えを取る・戻す</div>
-      <p style="margin:4px 0 0;font-size:12px;color:var(--dim);line-height:1.6">保存した曲を、ぜんぶまとめて1つのファイルに控えられます。ブラウザのデータを消して曲が消えてしまっても、このファイルがあれば戻せます。</p>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
         <button type="button" onclick="A.exportBackup()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶファイルに保存</button>
         <label class="btn-sm btn-border" style="cursor:pointer;display:inline-block">ファイルから戻す
@@ -2452,7 +2451,6 @@ function renderLibrary() {
     </section>`;
   const shareAll = `<section aria-label="テキストでまとめて入力・共有" class="card">
       <div style="font-size:13px;font-weight:700">テキストでまとめて入力・共有</div>
-      <p style="margin:4px 0 0;font-size:12px;color:var(--dim);line-height:1.6">保存した曲ぜんぶを、1つのテキストにまとめてコピーできます。LINEやメールで送れば、受け取った人も曲をぜんぶ取り込めます。</p>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
         <button type="button" onclick="A.copyAllShare()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶの曲をまとめてコピー</button>
       </div>
@@ -2464,7 +2462,6 @@ function renderLibrary() {
         <button type="button" onclick="A.importBulkShare()" ${S.bulkImportText.trim() === "" ? "disabled" : ""} class="btn-sm btn-accent">貼り付けた曲を取り込む</button>
       </div>
       <textarea aria-label="取り込むまとめて共有テキスト" rows="4" oninput="A.bulkImportInput(this.value)" class="share" placeholder="まとめて共有のテキストをここに貼り付け">${esc(S.bulkImportText)}</textarea>
-      <p style="margin:4px 0 0;font-size:11px;color:var(--dim)">取り込んでも、今ある曲は消えません。同じ曲は重ねて入りません。</p>
     </section>`;
   el.innerHTML = `
     <div class="lib-head">
@@ -2472,7 +2469,7 @@ function renderLibrary() {
       <h2 class="font-score" style="font-size:16px;font-weight:700;margin:0">保存した曲<span style="margin-left:6px;font-size:12px;font-weight:400;color:var(--dim)">${list.length}件</span></h2>
       <span style="flex:1"></span>
       <button type="button" onclick="A.newPieceFromLibrary()" class="btn-sm btn-border">新規</button>
-    </div>${shareAll}${backup}${body}<div style="height:40px"></div>`;
+    </div>${backup}${shareAll}${body}<div style="height:40px"></div>`;
 }
 
 function renderStaffAndDock() { renderStaff(); renderSettings(); updateDock(); syncWakeLock(); maybeFollowCursor(false); }
