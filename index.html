@@ -1075,10 +1075,12 @@ function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
 const SW = 960;
 const S_LINE_GAP = 16, S_STAFF_TOP = 172, S_ROW_H = 300;
 const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
-/* 表示倍率：拡大前の表示（線間11）と拡大後（線間16）の中間の大きさにするため、
-   拡大分を半分に抑える。内部の座標計算は拡大後のまま、見た目だけを縮めるので
+/* 表示倍率：再生中・編集中を問わず、いつも拡大を半分くらいに抑えた
+   中間の大きさ（0.84）で統一して表示する。
+   内部の座標計算は拡大後のまま、見た目だけを縮めるので
    横スクロールやカーソル・再生への追随には影響しない。 */
 const STAFF_DISPLAY_SCALE = 0.84;
+function staffDisplayScale() { return STAFF_DISPLAY_SCALE; }
 function stepToY(step, rowTop, compact) {
   const topLineStep = BOTTOM_LINE_STEP + 8;
   const top = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
@@ -1191,8 +1193,9 @@ function buildStaffSvg(o) {
   const _totalRaw = _rawAll.reduce((a, b) => a + b, 0);
   const TOTAL_W = Math.max(560, _notesStartX0 + _totalRaw + 28);
   const TOTAL_H = rows.length * ROW_H_USED + 8;
-  const DISP_W = Math.round(TOTAL_W * STAFF_DISPLAY_SCALE);
-  const DISP_H = Math.round(TOTAL_H * STAFF_DISPLAY_SCALE);
+  const displayScale = staffDisplayScale(!!o.isPlaying);
+  const DISP_W = Math.round(TOTAL_W * displayScale);
+  const DISP_H = Math.round(TOTAL_H * displayScale);
   let svg = `<svg viewBox="0 0 ${TOTAL_W} ${TOTAL_H}" width="${DISP_W}" height="${DISP_H}" style="width:${DISP_W}px;height:${DISP_H}px;max-width:none;display:block;color:#211812" role="img" aria-label="楽譜">`;
   rows.forEach((rowMeasures, rowIdx) => {
     const rowTop = rowIdx * ROW_H_USED;
@@ -1753,7 +1756,10 @@ function startPlayback(fromIndex, toIndex) {
   S.playbackFrom = start;
   S.isPlaying = true;
   S.playingIndex = null;
-  updateDock();
+  /* 再生が始まったらすぐに再生中の大きさ（0.84）へ切り替える。
+     止まった時は stopPlayback / onEnd の renderStaffAndDock で元の大きさに戻る。 */
+  _lastFollowKey = "";
+  renderStaffAndDock();
 }
 function playFromSelected() {
   if (S.selected == null) return;
@@ -2235,20 +2241,27 @@ function renderSettings() {
     </div>`}`;
 }
 
+let _lastStaffScale = null;
 function renderStaff() {
   const el = $("staffSec");
   if (!el) return;
   const prevScroll = document.getElementById("staffScroll");
-  const prevLeft = prevScroll ? prevScroll.scrollLeft : null;
+  const prevLeftRaw = prevScroll ? prevScroll.scrollLeft : null;
+  const newScale = staffDisplayScale(S.isPlaying);
+  /* 倍率が切り替わった時は、同じ楽譜位置が見えるようスクロール量を比例変換する */
+  const prevLeft = prevLeftRaw != null && _lastStaffScale != null && _lastStaffScale !== newScale
+    ? Math.round(prevLeftRaw * newScale / _lastStaffScale)
+    : prevLeftRaw;
   const range = currentRange();
   const mc = groupMeasures(S.notes, perMeasure()).length;
   const svg = buildStaffSvg({
     notes: S.notes, keySig: S.keySig, timeSigNum: S.tsNum, timeSigDen: S.tsDen,
     beatsPerMeasure: perMeasure(), selectedIndex: S.selected, playingIndex: S.playingIndex,
-    measuresPerRow: measuresPerRow(), compact: isDense(),
+    measuresPerRow: measuresPerRow(), compact: isDense(), isPlaying: S.isPlaying,
     rangeStart: range ? range.lo : null, rangeEnd: range ? range.hi : null,
   });
   el.innerHTML = `<div id="staffScroll" class="staff-scroll">${svg}</div>` + `<div class="staff-count"><span aria-label="全${S.notes.length}音、上限${MAX_NOTES}音、${mc}小節">全${S.notes.length}音 / ${MAX_NOTES}音 ・ ${mc}小節${S.notes.length >= MAX_NOTES ? "（上限です）" : S.notes.length >= MAX_NOTES - 50 ? `（あと${MAX_NOTES - S.notes.length}音）` : ""}</span></div>`;
+  _lastStaffScale = newScale;
   const newScroll = document.getElementById("staffScroll");
   if (newScroll && prevLeft != null) newScroll.scrollLeft = prevLeft;
 }
