@@ -64,20 +64,16 @@ button:disabled { cursor: default;}
 input, select, textarea { font: inherit; color: inherit;}
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;}
 
-/* ---- app frame (normal / rotated share one structure) ---- */
+/* ---- app frame ---- */
 #viewport { position: fixed; inset: 0; overflow: hidden; background: var(--bg);}
 #app { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text);}
-#app.rotated { inset: auto;}
 #scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;}
 .container { margin: 0 auto; width: 100%; max-width: 48rem; padding-left: 12px; padding-right: 12px;}
 .container.wide { max-width: 72rem;}
-.dense .container { padding-left: 8px; padding-right: 8px;}
 
 /* ---- cards & small buttons (本家: btnSm / secPad) ---- */
 .card { border: 1px solid var(--border); background: var(--surface); border-radius: 12px; padding: 8px; margin-top: 8px;}
-.dense .card { padding: 6px; margin-top: 6px;}
 .btn-sm { min-height: 0; border-radius: 6px; padding: 4px 10px; font-size: 12px; line-height: 1.35;}
-.dense .btn-sm { padding: 2px 8px; font-size: 11px;}
 .btn-border { border: 1px solid var(--border); background: var(--surface); font-weight: 500;}
 .btn-accent { background: var(--accent); color: #fff; font-weight: 600;}
 .btn-accent:disabled { opacity:.4;}
@@ -87,35 +83,27 @@ input, select, textarea { font: inherit; color: inherit;}
 .chip { border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 600;}
 
 .len-btn { border-radius: 6px; padding: 6px 10px; font-size: 13px; background: var(--surface-2); color: var(--text); font-weight: 500;}
-.dense .len-btn { padding: 4px 8px; font-size: 12px;}
 .len-btn.on { background: var(--accent); color: #fff;}
 .row-break { flex-basis: 100%; height: 0;}
 
 .rest-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;}
-.dense .rest-grid { gap: 4px;}
 .rest-btn { display: flex; min-height: 0; align-items: center; justify-content: center; gap: 2px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent-soft); font-weight: 600; color: var(--accent); padding: 4px 2px; font-size: 12px;}
-.dense .rest-btn { font-size: 11px;}
 .rest-btn .glyph { font-size: 13px; line-height: 1;}
 
 /* ---- staff ---- */
 .staff-card { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); margin-top: 8px; padding: 6px; background: var(--paper);}
 .staff-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
 .staff-scroll svg { display: block; }
-.dense .staff-card { margin-top: 6px; padding: 4px;}
 .staff-count { display: flex; justify-content: flex-end; padding: 4px 6px 2px;}
 .staff-count span { font-size: 11px; font-weight: 600; color: #5c4f3a; font-variant-numeric: tabular-nums;}
 
 /* ---- dock ---- */
 #dock { flex: 0 0 auto; border-top: 1px solid var(--border); background: var(--surface); box-shadow: 0 -4px 16px rgba(0,0,0,.08); padding-bottom: env(safe-area-inset-bottom, 0px);}
-#app.rotated #dock { padding-bottom: 0;}
 .dock-inner { padding-bottom: 8px;}
-#app.rotated .dock-inner { padding-bottom: 2px;}
 .play-btn { display: flex; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 999px; background: var(--accent); color: #fff; width: 44px; height: 44px;}
-.dense .play-btn { width: 36px; height: 36px;}
 .play-btn:disabled { opacity:.4;}
 .pill { min-height: 0; flex-shrink: 0; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600;}
 .metro-row { margin-top: 4px; display: flex; align-items: center; gap: 4px; padding-bottom: 2px; flex-wrap: wrap;}
-.dense .metro-row { flex-wrap: nowrap; overflow-x: auto;}
 .metro-beat-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px;}
 
 /* ---- keyboard ---- */
@@ -128,7 +116,6 @@ input, select, textarea { font: inherit; color: inherit;}
 
 /* ---- library ---- */
 .lib-head { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 6px; background: var(--bg); padding: 10px 4px; margin: 0 -4px;}
-.dense .lib-head { padding: 6px 4px;}
 .lib-item { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border);}
 .lib-item:first-child { border-top: none;}
 
@@ -147,7 +134,6 @@ textarea.share { margin-top: 6px; width: 100%; border-radius: 6px; border: 1px s
 .err-text { font-size: 11px; font-weight: 600; color: var(--red);}
 select { background: transparent; font-weight: 600;}
 .settings-chip { display: flex; min-height: 0; align-items: center; gap: 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); padding: 4px 8px; font-size: 12px;}
-.dense .settings-chip { padding: 2px 6px; font-size: 11px;}
 </style>
 </head>
 <body>
@@ -1079,9 +1065,8 @@ const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
    本家は viewBox 幅960 をスマホでは幅475pxで表示するので、五線の間隔は
    11 × 475/960 ≒ 5.4 CSS px（実測 16.3 物理px ÷3 でも一致）。
    前回の 0.68 は本家の間隔を約2倍に誤測した値で、画面では 10.9px に
-   なっていた（本家の約2倍）。この版の単位間隔は通常16・横向き13なので、
-   本家に一致する倍率は 通常 5.4/16 ≒ 0.34、横向き（本家: 9×750/960 ≒
-   7.0px）7.0/13 ≒ 0.54。音符どうしの画面上の間隔も本家とほぼ同じ
+   なっていた（本家の約2倍）。この版の単位間隔は16なので、
+   本家に一致する倍率は 5.4/16 ≒ 0.34。音符どうしの画面上の間隔も本家とほぼ同じ
    （4分音符1つ ≒ 34px）になり、タップ判定は隣との中間まで敷き詰めて
    あるので最も近い音が選ばれる。追随スクロールは実座標で測るため、
    この変更の影響を受けない。 */
@@ -1172,7 +1157,7 @@ function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
 /* 五線譜全体のSVG文字列を組み立てる（本家 Staff コンポーネントの移植） */
 function buildStaffSvg(o) {
   const notes = o.notes, keySig = o.keySig, perMeasure = o.beatsPerMeasure;
-  const compact = !!o.compact;
+  const compact = false;
   const ROW_H_USED = compact ? S_ROW_H_C : S_ROW_H;
   const STAFF_TOP_USED = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
   const LINE_GAP_USED = compact ? S_LINE_GAP_C : S_LINE_GAP;
@@ -1401,7 +1386,8 @@ const REST_OPTIONS = [
 /* ---- localStorage ストア ---- */
 const LS_PIECES = "vfplayer.github.songs.v1";
 const LS_DRAFT = "vfplayer.github.draft.v1";
-const LS_ROTATED = "vfplayer.github.rotated.v1";
+/* 横向き表示は廃止したため、旧設定キーが残っていれば掃除する */
+try { window.localStorage.removeItem("vfplayer.github.rotated.v1"); } catch {}
 function lsGet(key) { try { const v = window.localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch { return null; } }
 function lsSet(key, value) { try { window.localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
 
@@ -1434,7 +1420,6 @@ const draft0 = loadDraft();
 
 /* ---- 状態 ---- */
 const S = {
-  rotated: (() => { try { return window.localStorage.getItem(LS_ROTATED) === "1"; } catch { return false; } })(),
   viewport: { w: window.innerWidth, h: window.innerHeight },
   autoWide: window.matchMedia("(min-width: 768px)").matches,
   title: draft0?.title ?? "",
@@ -1488,8 +1473,8 @@ let autosaveTimer = null;
 const $ = (id) => document.getElementById(id);
 const perMeasure = () => beatsPerMeasure(S.tsNum, S.tsDen);
 const effectiveTitle = () => S.title.trim() || "無題";
-const isWide = () => S.rotated || S.autoWide;
-const isDense = () => S.rotated;
+const isWide = () => S.autoWide;
+const isDense = () => false;
 const measuresPerRow = () => 9999;
 function currentRange() {
   if (S.selected == null || S.rangeEnd == null) return null;
@@ -2210,7 +2195,6 @@ function renderHead() {
     </div>
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:${isDense() ? 4 : 6}px">
       ${saveHtml}
-      <button type="button" onclick="A.toggleRotated()" aria-pressed="${S.rotated}" style="margin-left:auto" class="btn-sm ${S.rotated ? "btn-accent" : "btn-border"}">${S.rotated ? "縦向きに戻す" : "横向き表示（90°回転）"}</button>
     </div>
     ${S.showShare ? `
     <section aria-label="テキスト入力・共有" class="card">
@@ -2621,7 +2605,7 @@ let kbCenteredFor = "";
 function buildKeyboard() {
   const wrap = $("kbWrap");
   if (!wrap) return;
-  const compact = S.rotated;
+  const compact = false;
   const visibleWhites = compact ? 18 : isWide() ? 15 : 11;
   const whiteW = kbWrapW > 0 ? kbWrapW / visibleWhites : 36;
   const KEY_H = compact ? 82 : 132;
@@ -2663,23 +2647,9 @@ function buildKeyboard() {
   }
 }
 
-/* ================= レイアウト（横向き90°回転） ================= */
+/* ================= レイアウト ================= */
 function applyLayout() {
   const app = $("app");
-  if (S.rotated) {
-    app.classList.add("rotated");
-    app.style.width = (S.viewport.h > 0 ? S.viewport.h : window.innerHeight) + "px";
-    app.style.height = (S.viewport.w > 0 ? S.viewport.w : window.innerWidth) + "px";
-    app.style.left = (S.viewport.w > 0 ? S.viewport.w : window.innerWidth) + "px";
-    app.style.top = "0";
-    app.style.transform = "rotate(90deg)";
-    app.style.transformOrigin = "top left";
-  } else {
-    app.classList.remove("rotated");
-    app.style.width = ""; app.style.height = ""; app.style.left = ""; app.style.top = "";
-    app.style.transform = ""; app.style.transformOrigin = "";
-  }
-  app.classList.toggle("dense", isDense());
   document.querySelectorAll(".container").forEach((c) => c.classList.toggle("wide", isWide()));
   const di = $("dockInner");
   if (di) di.classList.toggle("wide", isWide());
@@ -2700,14 +2670,6 @@ window.A = {
   copyShare: () => { void copyShareText(); },
   importShare: () => importShareText(),
   shareImportInput: (v) => { S.shareImportText = v; const btn = document.querySelector('[onclick="A.importShare()"]'); if (btn) btn.disabled = v.trim() === ""; },
-  toggleRotated: () => {
-    S.rotated = !S.rotated;
-    try { window.localStorage.setItem(LS_ROTATED, S.rotated ? "1" : "0"); } catch {}
-    kbCenteredFor = "";
-    applyLayout();
-    renderDock();
-    renderAll();
-  },
   setTimeSig: (label) => {
     const found = TIME_SIGS.find((t) => t.label === label);
     if (found) { S.tsNum = found.num; S.tsDen = found.den; afterEdit(); renderAll(); }
@@ -2856,7 +2818,6 @@ function init() {
   }
   window.addEventListener("resize", () => {
     S.viewport = { w: window.innerWidth, h: window.innerHeight };
-    if (S.rotated) applyLayout();
   });
   const mq = window.matchMedia("(min-width: 768px)");
   mq.addEventListener("change", (e) => { S.autoWide = e.matches; kbCenteredFor = ""; applyLayout(); renderDock(); renderAll(); });
