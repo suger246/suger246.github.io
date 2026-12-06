@@ -2420,7 +2420,7 @@ function renderLibrary() {
     }).join("");
   }
   const backup = `<section aria-label="控え（バックアップ）" class="card">
-      <div style="font-size:13px;font-weight:700">控えを取る・戻す</div>
+      <div style="font-size:13px;font-weight:700">ファイルに保存・ファイルから戻す</div>
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
         <button type="button" onclick="A.exportBackup()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶファイルに保存</button>
         <label class="btn-sm btn-border" style="cursor:pointer;display:inline-block">ファイルから戻す
