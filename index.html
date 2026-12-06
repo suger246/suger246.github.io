@@ -1075,15 +1075,19 @@ function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
 const SW = 960;
 const S_LINE_GAP = 16, S_STAFF_TOP = 172, S_ROW_H = 300;
 const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
-/* 表示倍率：再生中・編集中を問わず 0.68 で統一して表示する。
-   本家の五線譜と見た目が同じくらいになる倍率（実機スクショ実測：
-   五線の間隔 本家 約10.9px ／ GitHub版 旧0.84倍 約13.4px → 0.68倍で約10.9px）。
-   そのまま縮めると音符のタップ判定まで狭くなるので、音符の横幅の
-   計算式（42 + 拍×57）を旧倍率換算で広げてあり、画面上のタップ幅・
-   横スクロールの長さは 0.84 の時と変わらない。縦方向だけが本家並みに
-   なる。追随スクロールは実座標で測るため、この変更の影響を受けない。 */
-const STAFF_DISPLAY_SCALE = 0.68;
-function staffDisplayScale() { return STAFF_DISPLAY_SCALE; }
+/* 表示倍率：本家と実機で見た目が揃う倍率（2026-12-06 実機スクショ再実測）。
+   本家は viewBox 幅960 をスマホでは幅475pxで表示するので、五線の間隔は
+   11 × 475/960 ≒ 5.4 CSS px（実測 16.3 物理px ÷3 でも一致）。
+   前回の 0.68 は本家の間隔を約2倍に誤測した値で、画面では 10.9px に
+   なっていた（本家の約2倍）。この版の単位間隔は通常16・横向き13なので、
+   本家に一致する倍率は 通常 5.4/16 ≒ 0.34、横向き（本家: 9×750/960 ≒
+   7.0px）7.0/13 ≒ 0.54。音符どうしの画面上の間隔も本家とほぼ同じ
+   （4分音符1つ ≒ 34px）になり、タップ判定は隣との中間まで敷き詰めて
+   あるので最も近い音が選ばれる。追随スクロールは実座標で測るため、
+   この変更の影響を受けない。 */
+const STAFF_DISPLAY_SCALE = 0.34;
+const STAFF_DISPLAY_SCALE_C = 0.54;
+function staffDisplayScale(compact) { return compact ? STAFF_DISPLAY_SCALE_C : STAFF_DISPLAY_SCALE; }
 function stepToY(step, rowTop, compact) {
   const topLineStep = BOTTOM_LINE_STEP + 8;
   const top = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
@@ -1194,9 +1198,11 @@ function buildStaffSvg(o) {
   const _notesStartX0 = _timeSigX0 + 42;
   const _rawAll = measures.map((m) => m.notes.reduce((sum, n) => sum + 42 + n.note.beats * 57, 0) + 22);
   const _totalRaw = _rawAll.reduce((a, b) => a + b, 0);
-  const TOTAL_W = Math.max(560, _notesStartX0 + _totalRaw + 28);
+  /* 最小幅は表示倍率に合わせて取る：倍率を下げても、空の五線譜が
+     カード幅いっぱいに伸びる見た目（従来 560×0.68 ≒ 381px）を保つ */
+  const TOTAL_W = Math.max(Math.round(381 / staffDisplayScale(compact)), _notesStartX0 + _totalRaw + 28);
   const TOTAL_H = rows.length * ROW_H_USED + 8;
-  const displayScale = staffDisplayScale(!!o.isPlaying);
+  const displayScale = staffDisplayScale(compact);
   const DISP_W = Math.round(TOTAL_W * displayScale);
   const DISP_H = Math.round(TOTAL_H * displayScale);
   let svg = `<svg viewBox="0 0 ${TOTAL_W} ${TOTAL_H}" width="${DISP_W}" height="${DISP_H}" style="width:${DISP_W}px;height:${DISP_H}px;max-width:none;display:block;color:#211812" role="img" aria-label="楽譜">`;
@@ -1310,8 +1316,7 @@ function buildStaffSvg(o) {
            ちょうど中間まで（端の音符は小節の端まで）をこの音の範囲とし、
            隙間も重なりもなく敷き詰める。指が少しずれても、最も近い
            音符が選ばれるので、隣の音を誤って押しにくくなる。
-           画面上の幅は表示倍率を 0.68 に下げた分、音符の横幅の式を
-           広げて補ってあるので、タップ判定の広さは以前と変わらない。 */
+           画面上の間隔は本家とほぼ同じ広さ（4分音符1つ ≒ 34px）。 */
         const hitL = ni === 0 ? mx : ((noteXs[ni - 1] ?? x) + x) / 2;
         const hitR = ni === measure.notes.length - 1 ? mx + mw : (x + (noteXs[ni + 1] ?? x)) / 2;
         svg += `<rect x="${hitL}" y="${rowTop + 6}" width="${Math.max(1, hitR - hitL)}" height="${ROW_H_USED - 12}" fill="transparent"/>`;
@@ -2260,7 +2265,7 @@ function renderStaff() {
   if (!el) return;
   const prevScroll = document.getElementById("staffScroll");
   const prevLeftRaw = prevScroll ? prevScroll.scrollLeft : null;
-  const newScale = staffDisplayScale(S.isPlaying);
+  const newScale = staffDisplayScale(isDense());
   /* 倍率が切り替わった時は、同じ楽譜位置が見えるようスクロール量を比例変換する */
   const prevLeft = prevLeftRaw != null && _lastStaffScale != null && _lastStaffScale !== newScale
     ? Math.round(prevLeftRaw * newScale / _lastStaffScale)
