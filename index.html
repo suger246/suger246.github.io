@@ -1071,16 +1071,22 @@ function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
 const SW = 960;
 const S_LINE_GAP = 16, S_STAFF_TOP = 172, S_ROW_H = 300;
 const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
-/* 表示倍率：全段表示（段ごとに折り返して縦に並べる）に合わせて、
-   従来の 0.34 から少しだけ小さくした 0.30。五線の間隔は
-   16 × 0.30 ≒ 4.8 CSS px になる。音符の横の間隔は noteSlotW の
-   一定値で決まり、1段に入る小節数はその結果として自然に決まる。
+/* 段組みは本家（Museアプリ版）とまったく同じ方式・パラメータに
+   そろえる。本家の五線譜は幅 960 単位の固定座標系で組み、カード幅
+   へ拡縮して表示する。GitHub版は五線の線間隔が本家の 16/11 倍の
+   座標系で描くため、本家の寸法はすべて LAYOUT_K 倍に換算して使う。
+   表示倍率は「カードの実幅 ÷ STAFF_W」で決める（本家と同じく、
+   内部の幅は固定で表示だけが拡縮される）。カード幅が測れない
+   ときだけ STAFF_DISPLAY_SCALE を予備として使う。
    タップ判定は隣との中間まで敷き詰めてあるので最も近い音が
    選ばれる。追随スクロールは実座標で測るため、この変更の影響を
    受けない。 */
+const LAYOUT_K = S_LINE_GAP / 11;
+const STAFF_W = SW * LAYOUT_K;
 const STAFF_DISPLAY_SCALE = 0.30;
 const STAFF_DISPLAY_SCALE_C = 0.48;
 function staffDisplayScale(compact) { return compact ? STAFF_DISPLAY_SCALE_C : STAFF_DISPLAY_SCALE; }
+function staffFitScale(contentPx) { return contentPx / STAFF_W; }
 function stepToY(step, rowTop, compact) {
   const topLineStep = BOTTOM_LINE_STEP + 8;
   const top = compact ? S_STAFF_TOP_C : S_STAFF_TOP;
@@ -1163,12 +1169,15 @@ function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
 }
 
 /* 1音あたりの横の間隔（SVG単位）。段組みはこの幅を基準に決める。
-   本家（Museアプリ版）の現在の音符幅（20 + 拍×30、W=960 の
-   五線譜をカード幅へ拡縮して表示）を画面上の大きさに換算し、
-   それより少し広めにした一定値。拍に比例する部分（39×拍）と、
-   符頭や臨時記号の場所取り（25）の合計。画面上では3連符8分で
-   約11px、4分音符で約19px になる。 */
-function noteSlotW(beats) { return 25 + beats * 39; }
+   本家とまったく同じパラメータ：本家の座標系で
+   SLOT_BASE(23) + 拍 × SLOT_PER_BEAT(27) を、GitHub版の座標系へ
+   LAYOUT_K 倍に換算したもの。小節の余白 MEASURE_PAD も本家の
+   14 を換算する。画面上の音符幅は本家と一致する（3連符8分で
+   本家 32 単位ぶん、ブル6 183 では 2小節/段・充填率94%以上）。 */
+const SLOT_BASE = 23 * LAYOUT_K;
+const SLOT_PER_BEAT = 27 * LAYOUT_K;
+const MEASURE_PAD = 14 * LAYOUT_K;
+function noteSlotW(beats) { return SLOT_BASE + beats * SLOT_PER_BEAT; }
 
 /* 五線譜全体のSVG文字列を組み立てる（本家 Staff コンポーネントの移植） */
 function buildStaffSvg(o) {
@@ -1180,28 +1189,32 @@ function buildStaffSvg(o) {
   const measures = groupMeasures(notes, perMeasure);
   /* 全段表示：小節を段ごとに折り返し、全段を最初から開いて縦に並べる。
      折りたたみや「開く」操作はなく、曲全体がそのまま見渡せる。
-     段組みは「1段に何小節」ではなく「音符の幅」で決める：音符の
-     間隔を一定値（noteSlotW、本家の現在の幅より少し広め）にし、
-     カード幅に収まる分だけ小節を詰めて段に積む。1段の小節数は
-     曲や小節の密度しだいで自然に決まり、2小節の段と3小節の段が
-     混ざることもある。段の余り幅を音の間隔へ配って右端まで
-     広げるジャスティファイはしない（音符が間延びして見えるため）。 */
-  const FULL_W = o.targetWidth && o.targetWidth > 0 ? o.targetWidth : 1180;
-  const END_PAD = 14;
+     段組みは本家とまったく同じ方式：「1段に何小節」ではなく
+     「音符の幅」で決める。音符の間隔を noteSlotW の一定値にし、
+     段の幅（STAFF_W＝本家の 960 を換算）に収まる分だけ小節を
+     詰めて段に積む。1段の小節数は曲や小節の密度しだいで自然に
+     決まり、2小節の段と3小節の段が混ざることもある。段の余り幅を
+     音の間隔へ配って右端まで広げるジャスティファイはしない
+     （音符が間延びして見えるため）。 */
+  const keyCount = Math.abs(keySig);
+  const keyWidth = keyCount * 12 * LAYOUT_K;
+  const keyX = 52 * LAYOUT_K;
+  /* 音の始まる X（本家の notesStartXOf と同じ：初段は拍子記号の
+     ぶん広く取る）。 */
+  const notesStartXOf = (isFirstRow) => isFirstRow
+    ? keyX + keyWidth + 6 * LAYOUT_K + 30 * LAYOUT_K
+    : keyX + keyWidth + 14 * LAYOUT_K;
   const rows = [];
   if (measures.length > 0) {
-    const rawOf = (m) => m.notes.reduce((sum, n) => sum + noteSlotW(n.note.beats), 0) + 18;
-    const keyCount0 = Math.abs(keySig);
-    const firstStart0 = 68 + keyCount0 * 16 + 8 + 42;
-    const nextStart0 = 68 + keyCount0 * 16 + 20;
     let curRow = [];
-    let curW = firstStart0;
+    let curW = 0;
     measures.forEach((m) => {
-      const w = rawOf(m);
-      if (curRow.length > 0 && curW + w + END_PAD > FULL_W) {
+      const w = m.notes.reduce((sum, n) => sum + noteSlotW(n.note.beats), 0) + MEASURE_PAD;
+      const available = STAFF_W - notesStartXOf(rows.length === 0) - 14 * LAYOUT_K;
+      if (curRow.length > 0 && curW + w > available) {
         rows.push(curRow);
         curRow = [];
-        curW = nextStart0;
+        curW = 0;
       }
       curRow.push(m);
       curW += w;
@@ -1219,30 +1232,28 @@ function buildStaffSvg(o) {
     });
     if (open != null && notes.length > 0) slurSpans.push({ start: open, end: notes.length - 1 });
   }
-  const keyCount = Math.abs(keySig);
-  const keyWidth = keyCount * 16;
-  /* 全体の幅は段の上限幅（FULL_W＝カード幅）にそろえる。各段は
+  /* 全体の幅は本家と同じ固定幅 STAFF_W（960 を換算）。各段は
      この幅に収まる分だけ小節を詰めて組むので、段がはみ出す
-     ことはない（1小節だけで超える場合だけ下の段組みで縮める）。
-     空の五線譜でもカード幅いっぱいに伸びるよう最小幅も取る。 */
-  const TOTAL_W = Math.max(Math.round(340 / staffDisplayScale(compact)), FULL_W);
+     ことはない（1小節だけで超える場合だけ下の段組みで縮める）。 */
+  const TOTAL_W = STAFF_W;
   const TOTAL_H = rows.length * ROW_H_USED + 8;
-  const displayScale = staffDisplayScale(compact);
+  const displayScale = o.contentPx ? staffFitScale(o.contentPx) : staffDisplayScale(compact);
   const DISP_W = Math.round(TOTAL_W * displayScale);
   const DISP_H = Math.round(TOTAL_H * displayScale);
   let svg = `<svg viewBox="0 0 ${TOTAL_W} ${TOTAL_H}" width="${DISP_W}" height="${DISP_H}" style="width:${DISP_W}px;height:auto;max-width:100%;display:block;color:#211812" role="img" aria-label="楽譜">`;
   rows.forEach((rowMeasures, rowIdx) => {
     const rowTop = rowIdx * ROW_H_USED;
     const isFirstRow = rowIdx === 0;
-    const clefX = 12, keyX = 68;
-    const timeSigX = keyX + keyWidth + 8;
-    const notesStartX = isFirstRow ? timeSigX + 42 : keyX + keyWidth + 20;
-    const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + noteSlotW(n.note.beats), 0) + 18);
-    /* 音符の間隔は noteSlotW の一定値のまま詰める（拡縮しない）。
-       ただし1小節だけで段の幅を超える場合だけ、その段を収まる
-       ところまで縮める。 */
-    const rawTotal = rawWidths.reduce((a, b) => a + b, 0);
-    const scale = rawTotal > 0 ? Math.min(1, (TOTAL_W - END_PAD - notesStartX) / rawTotal) : 1;
+    const clefX = 10 * LAYOUT_K;
+    const timeSigX = keyX + keyWidth + 6 * LAYOUT_K;
+    const notesStartX = notesStartXOf(isFirstRow);
+    const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + noteSlotW(n.note.beats), 0) + MEASURE_PAD);
+    /* 小節幅は noteSlotW の自然な幅のまま（本家と同じ）：段を
+       カード幅いっぱいに引き伸ばすことはしない。ただし1小節
+       だけで段の幅を超える場合だけ、その段を収まるところまで
+       縮める。 */
+    const rawTotal = rawWidths.reduce((a, b) => a + b, 0) || 1;
+    const scale = Math.min(1, (TOTAL_W - notesStartX - 14 * LAYOUT_K) / rawTotal);
     const widths = rawWidths.map((w) => w * scale);
     let measureX = notesStartX;
     const measureLayouts = rowMeasures.map((m, mi) => {
@@ -1251,11 +1262,11 @@ function buildStaffSvg(o) {
       measureX += w;
       return layout;
     });
-    const lastX = rowMeasures.length === 0 ? TOTAL_W - END_PAD : measureX;
+    const lastX = rowMeasures.length === 0 ? TOTAL_W - 14 * LAYOUT_K : measureX;
     const pos = new Map();
     // レイアウトを先に計算（タイ/スラー描画のため）
     const laidMeasures = measureLayouts.map(({ measure, x: mx, width: mw }) => {
-      let cx = mx + 16;
+      let cx = mx + 12 * LAYOUT_K;
       const noteLefts = [];
       const noteXs = measure.notes.map(({ note }) => {
         const w = noteSlotW(note.beats) * scale;
@@ -1281,7 +1292,7 @@ function buildStaffSvg(o) {
     svg += `<text x="${clefX}" y="${rowTop + STAFF_TOP_USED + (compact ? 42 : 54)}" font-size="${compact ? 68 : 84}" class="font-music" fill="currentColor">𝄞</text>`;
     for (let i = 0; i < keyCount; i++) {
       const step = (keySig > 0 ? SHARP_STEPS[i] : FLAT_STEPS[i]) ?? 34;
-      svg += `<text x="${keyX + i * 16}" y="${stepToY(step, rowTop, compact) + 8}" font-size="${compact ? 22 : 26}" class="font-music" fill="currentColor">${keySig > 0 ? "♯" : "♭"}</text>`;
+      svg += `<text x="${keyX + i * 12 * LAYOUT_K}" y="${stepToY(step, rowTop, compact) + 8}" font-size="${compact ? 22 : 26}" class="font-music" fill="currentColor">${keySig > 0 ? "♯" : "♭"}</text>`;
     }
     if (isFirstRow) {
       svg += `<g class="font-score" fill="currentColor" font-weight="700">`
@@ -1289,6 +1300,9 @@ function buildStaffSvg(o) {
         + `<text x="${timeSigX}" y="${rowTop + STAFF_TOP_USED + (compact ? 46 : 58)}" font-size="${compact ? 24 : 29}" text-anchor="middle">${o.timeSigDen}</text></g>`;
     }
     const staffBottom = rowTop + STAFF_TOP_USED + LINE_GAP_USED * 4;
+    /* 段の右端の線：通常の段は小節線（1本線）だけにし、二重線
+       （終止線）は曲の本当の終わり＝最終段の右端にだけ引く。
+       全段に終止線を引くと、段ごとに曲が終わったように見える。 */
     if (rowIdx === rows.length - 1) {
       svg += `<line x1="${lastX + 2}" x2="${lastX + 2}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="1.4"/>`;
       svg += `<line x1="${lastX + 6}" x2="${lastX + 6}" y1="${rowTop + STAFF_TOP_USED}" y2="${staffBottom}" stroke="currentColor" stroke-width="3.4"/>`;
@@ -1349,8 +1363,8 @@ function buildStaffSvg(o) {
            ちょうど中間まで（端の音符は小節の端まで）をこの音の範囲とし、
            隙間も重なりもなく敷き詰める。指が少しずれても、最も近い
            音符が選ばれるので、隣の音を誤って押しにくくなる。
-           画面上の間隔は4分音符1つで ≒ 19px（本家の現在の幅より
-           少し広めに取ってある）。 */
+           画面上の間隔は本家とまったく同じ（4分音符1つで
+           カード幅の 50/960 ぶん）。 */
         const hitL = ni === 0 ? mx : ((noteXs[ni - 1] ?? x) + x) / 2;
         const hitR = ni === measure.notes.length - 1 ? mx + mw : (x + (noteXs[ni + 1] ?? x)) / 2;
         svg += `<rect x="${hitL}" y="${rowTop + 6}" width="${Math.max(1, hitR - hitL)}" height="${ROW_H_USED - 12}" fill="transparent"/>`;
@@ -2283,18 +2297,20 @@ let _lastStaffClientW = 0;
 function renderStaff() {
   const el = $("staffSec");
   if (!el) return;
-  /* カードの実寸（中身の幅）を測り、段に小節を詰めていく上限幅
-     として SVG 単位に換算して渡す。測れないときは buildStaffSvg
-     側の既定幅に任せる。 */
-  let targetWidth = null;
+  /* カードの実寸（中身の幅）を測り、表示倍率（カード幅 ÷ 固定の
+     内部幅 STAFF_W）を決めるために渡す。段組み自体は内部幅で
+     決まるので、幅が変わっても小節の割り付けは変わらない
+     （本家と同じ）。測れないときは buildStaffSvg 側の予備倍率に
+     任せる。 */
+  let contentPx = null;
   if (el.clientWidth > 0) {
     _lastStaffClientW = el.clientWidth;
-    const contentPx = el.clientWidth - 12; // カードの左右パディング分
-    if (contentPx > 200) targetWidth = Math.round(contentPx / staffDisplayScale(isDense()));
+    const cp = el.clientWidth - 12; // カードの左右パディング分
+    if (cp > 200) contentPx = cp;
   }
   const prevScroll = document.getElementById("staffScroll");
   const prevLeftRaw = prevScroll ? prevScroll.scrollLeft : null;
-  const newScale = staffDisplayScale(isDense());
+  const newScale = contentPx ? staffFitScale(contentPx) : staffDisplayScale(isDense());
   /* 倍率が切り替わった時は、同じ楽譜位置が見えるようスクロール量を比例変換する */
   const prevLeft = prevLeftRaw != null && _lastStaffScale != null && _lastStaffScale !== newScale
     ? Math.round(prevLeftRaw * newScale / _lastStaffScale)
@@ -2306,7 +2322,7 @@ function renderStaff() {
     beatsPerMeasure: perMeasure(), selectedIndex: S.selected, playingIndex: S.playingIndex,
     measuresPerRow: measuresPerRow(), compact: isDense(), isPlaying: S.isPlaying,
     rangeStart: range ? range.lo : null, rangeEnd: range ? range.hi : null,
-    targetWidth,
+    contentPx,
   });
   el.innerHTML = `<div id="staffScroll" class="staff-scroll">${svg}</div>` + `<div class="staff-count"><span aria-label="全${S.notes.length}音、上限${MAX_NOTES}音、${mc}小節">全${S.notes.length}音 / ${MAX_NOTES}音 ・ ${mc}小節${S.notes.length >= MAX_NOTES ? "（上限です）" : S.notes.length >= MAX_NOTES - 50 ? `（あと${MAX_NOTES - S.notes.length}音）` : ""}</span></div>`;
   _lastStaffScale = newScale;
@@ -2848,7 +2864,8 @@ function init() {
   window.addEventListener("resize", () => {
     S.viewport = { w: window.innerWidth, h: window.innerHeight };
     /* カード幅が変わったら（画面の回転・ウィンドウ幅の変更）、
-       段の割り付けを新しい幅に合わせて組み直す */
+       表示倍率を新しい幅に合わせて描き直す（段の割り付けは
+       内部の固定幅で決まるため変わらない） */
     const sec = document.getElementById("staffSec");
     if (sec && sec.clientWidth > 0 && Math.abs(sec.clientWidth - _lastStaffClientW) > 2) renderStaff();
   });
