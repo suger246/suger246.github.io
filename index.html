@@ -1075,11 +1075,14 @@ function rowOfNoteIndex(notes, perMeasure, measuresPerRow, noteIndex) {
 const SW = 960;
 const S_LINE_GAP = 16, S_STAFF_TOP = 172, S_ROW_H = 300;
 const S_LINE_GAP_C = 13, S_STAFF_TOP_C = 136, S_ROW_H_C = 240;
-/* 表示倍率：再生中・編集中を問わず、いつも拡大を半分くらいに抑えた
-   中間の大きさ（0.84）で統一して表示する。
-   内部の座標計算は拡大後のまま、見た目だけを縮めるので
-   横スクロールやカーソル・再生への追随には影響しない。 */
-const STAFF_DISPLAY_SCALE = 0.84;
+/* 表示倍率：再生中・編集中を問わず 0.68 で統一して表示する。
+   本家の五線譜と見た目が同じくらいになる倍率（実機スクショ実測：
+   五線の間隔 本家 約10.9px ／ GitHub版 旧0.84倍 約13.4px → 0.68倍で約10.9px）。
+   そのまま縮めると音符のタップ判定まで狭くなるので、音符の横幅の
+   計算式（42 + 拍×57）を旧倍率換算で広げてあり、画面上のタップ幅・
+   横スクロールの長さは 0.84 の時と変わらない。縦方向だけが本家並みに
+   なる。追随スクロールは実座標で測るため、この変更の影響を受けない。 */
+const STAFF_DISPLAY_SCALE = 0.68;
 function staffDisplayScale() { return STAFF_DISPLAY_SCALE; }
 function stepToY(step, rowTop, compact) {
   const topLineStep = BOTTOM_LINE_STEP + 8;
@@ -1189,7 +1192,7 @@ function buildStaffSvg(o) {
   const _clefX0 = 12, _keyX0 = 68;
   const _timeSigX0 = _keyX0 + keyWidth + 8;
   const _notesStartX0 = _timeSigX0 + 42;
-  const _rawAll = measures.map((m) => m.notes.reduce((sum, n) => sum + 34 + n.note.beats * 46, 0) + 22);
+  const _rawAll = measures.map((m) => m.notes.reduce((sum, n) => sum + 42 + n.note.beats * 57, 0) + 22);
   const _totalRaw = _rawAll.reduce((a, b) => a + b, 0);
   const TOTAL_W = Math.max(560, _notesStartX0 + _totalRaw + 28);
   const TOTAL_H = rows.length * ROW_H_USED + 8;
@@ -1203,7 +1206,7 @@ function buildStaffSvg(o) {
     const clefX = 12, keyX = 68;
     const timeSigX = keyX + keyWidth + 8;
     const notesStartX = isFirstRow ? timeSigX + 42 : keyX + keyWidth + 20;
-    const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + 34 + n.note.beats * 46, 0) + 22);
+    const rawWidths = rowMeasures.map((m) => m.notes.reduce((sum, n) => sum + 42 + n.note.beats * 57, 0) + 22);
     const scale = 1;
     const widths = rawWidths;
     let measureX = notesStartX;
@@ -1220,7 +1223,7 @@ function buildStaffSvg(o) {
       let cx = mx + 16;
       const noteLefts = [];
       const noteXs = measure.notes.map(({ note }) => {
-        const w = (34 + note.beats * 46) * scale;
+        const w = (42 + note.beats * 57) * scale;
         noteLefts.push(cx);
         const center = cx + w / 2;
         cx += w;
@@ -1307,7 +1310,8 @@ function buildStaffSvg(o) {
            ちょうど中間まで（端の音符は小節の端まで）をこの音の範囲とし、
            隙間も重なりもなく敷き詰める。指が少しずれても、最も近い
            音符が選ばれるので、隣の音を誤って押しにくくなる。
-           五線譜の表示倍率（0.84）は変えていない。 */
+           画面上の幅は表示倍率を 0.68 に下げた分、音符の横幅の式を
+           広げて補ってあるので、タップ判定の広さは以前と変わらない。 */
         const hitL = ni === 0 ? mx : ((noteXs[ni - 1] ?? x) + x) / 2;
         const hitR = ni === measure.notes.length - 1 ? mx + mw : (x + (noteXs[ni + 1] ?? x)) / 2;
         svg += `<rect x="${hitL}" y="${rowTop + 6}" width="${Math.max(1, hitR - hitL)}" height="${ROW_H_USED - 12}" fill="transparent"/>`;
@@ -1763,8 +1767,8 @@ function startPlayback(fromIndex, toIndex) {
   S.playbackFrom = start;
   S.isPlaying = true;
   S.playingIndex = null;
-  /* 再生が始まったらすぐに再生中の大きさ（0.84）へ切り替える。
-     止まった時は stopPlayback / onEnd の renderStaffAndDock で元の大きさに戻る。 */
+  /* 表示倍率は再生中・編集中とも 0.68 で統一。ここでは追随キーだけ
+     リセットし、再生位置への追随を最初から効かせる。 */
   _lastFollowKey = "";
   renderStaffAndDock();
 }
