@@ -2039,7 +2039,17 @@ function importBackupFile(file) {
     try { data = JSON.parse(String(reader.result)); } catch { data = null; }
     const list = Array.isArray(data) ? data : (data && Array.isArray(data.pieces) ? data.pieces : null);
     if (!list) {
-      showNotice("このファイルは読み込めませんでした。「控え」のファイルを選んでください。");
+      /* JSONでなければ、本家が保存した .txt（まとめて共有テキスト形式）
+         として読み込む。それでも読めなければ控え違いとして知らせる。 */
+      const text = String(reader.result);
+      const chunks = splitCombinedShareText(text) ?? [text];
+      const res = importPiecesFromShareChunks(chunks);
+      if (res.added > 0) {
+        showNotice(`${res.added}曲をファイルから戻しました`);
+        renderAll();
+      } else {
+        showNotice("このファイルは読み込めませんでした。控えのファイル（.json / .txt）を選んでください。");
+      }
       return;
     }
     const valid = list.filter((p) => p && typeof p.title === "string" && Array.isArray(p.notes) && p.notes.length > 0);
@@ -2429,7 +2439,7 @@ function renderLibrary() {
       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
         <button type="button" onclick="A.exportBackup()" ${piecesStore.length === 0 ? "disabled" : ""} class="btn-sm btn-accent" style="${piecesStore.length === 0 ? "opacity:.4" : ""}">ぜんぶファイルに保存</button>
         <label class="btn-sm btn-border" style="cursor:pointer;display:inline-block">ファイルから戻す
-          <input type="file" accept=".json,application/json" aria-label="控えのファイルを選ぶ" class="sr-only" onchange="A.importBackup(this)" />
+          <input type="file" accept=".json,.txt,application/json,text/plain" aria-label="控えのファイルを選ぶ" class="sr-only" onchange="A.importBackup(this)" />
         </label>
       </div>
     </section>`;
