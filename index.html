@@ -1151,16 +1151,20 @@ function noteGlyphSvg(midi, beats, triplet, x, rowTop, keySig, compact) {
   const ledgers = [];
   if (step <= 28) for (let s = 28; s >= step; s -= 2) ledgers.push(s);
   if (step >= 40) for (let s = 40; s <= step; s += 2) ledgers.push(s);
-  for (const s of ledgers) {
-    const ly = stepToY(s, rowTop, compact);
-    out += `<line x1="${x - 15}" x2="${x + 15}" y1="${ly}" y2="${ly}" stroke="currentColor" stroke-width="1.6"/>`;
-  }
   if (accidental !== 0) {
     out += `<text x="${x - 17}" y="${y + 8}" text-anchor="middle" font-size="24" class="font-music" fill="currentColor">${accidental === 2 ? "♮" : accidental > 0 ? "♯" : "♭"}</text>`;
   }
   if (!isWhole) out += `<line x1="${stemX}" x2="${stemX}" y1="${y}" y2="${stemY2}" stroke="currentColor" stroke-width="2"/>`;
   if (flags > 0) out += flagPathSvg(stemX, stemY2, stemUp, flags);
   out += `<ellipse cx="${x}" cy="${y}" rx="${isWhole ? 11 : 9.2}" ry="6.6" transform="rotate(-16 ${x} ${y})" fill="${hollow ? "#fdfaf2" : "currentColor"}" stroke="currentColor" stroke-width="${hollow ? 2.2 : 0}"/>`;
+  /* 加線は符頭より後に描く：先に描くと白抜きの符頭（2分・全音符）の
+     塗りに真ん中が隠れて貫いて見えない。符頭の上から引くことで線が
+     符頭を貫き、幅も符頭より広く取って左右へはみ出させる。 */
+  const ledgerHalf = isWhole ? 19 : 17.5;
+  for (const s of ledgers) {
+    const ly = stepToY(s, rowTop, compact);
+    out += `<line x1="${x - ledgerHalf}" x2="${x + ledgerHalf}" y1="${ly}" y2="${ly}" stroke="currentColor" stroke-width="1.7"/>`;
+  }
   for (let i = 0; i < dots; i++) {
     out += `<circle cx="${x + 17 + i * 9}" cy="${step % 2 === 0 ? y - stepHUsed / 1.4 : y}" r="3.2" fill="currentColor"/>`;
   }
