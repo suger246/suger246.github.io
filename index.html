@@ -646,6 +646,9 @@ class PlayerEngine {
     this.previewVoice = null;
     this.startGen = 0;
     this.lastResumeTry = 0;
+    /* プレビューが「止まった context」を見つけた最初の時刻（壁時計）。
+       0 の間は正常。ensurePreviewCtx() の作り直し保険で使う。 */
+    this.previewWedgeSince = 0;
   }
   _createCtx() {
     const AC = window.AudioContext ?? window.webkitAudioContext;
@@ -663,6 +666,28 @@ class PlayerEngine {
     if (!this.ctx) this._createCtx();
     this.unlock();
     return this.ctx;
+  }
+  /* プレビュー専用の context 取得。プレビューは押した瞬間に鳴ることが
+     命なので、止まった context を見つけるたびに作り直す経路は通らない
+     （新しい AudioContext の立ち上げは iOS でコンマ何秒かかかり、それが
+     そのままタップの遅れになる）。既存の context を resume するだけに
+     し、止まった時計に対して予約した音は時計が動き出した瞬間に鳴る。
+     ただし resume しても 400ms 超ずっと起きない場合は本当に固まって
+     いるとみなし、保険として一度だけ作り直す（次のタップで直る）。 */
+  ensurePreviewCtx() {
+    let ctx = this.ctx;
+    if (!ctx) { this._createCtx(); ctx = this.ctx; }
+    if (!ctx) return null;
+    if (ctx.state === "running" || this.playing) { this.previewWedgeSince = 0; return ctx; }
+    try { const p = ctx.resume(); if (p && typeof p.catch === "function") p.catch(() => {}); } catch (e) {}
+    const now = (window.performance && typeof performance.now === "function") ? performance.now() : Date.now();
+    if (this.previewWedgeSince === 0) { this.previewWedgeSince = now; return ctx; }
+    if (now - this.previewWedgeSince > 400) {
+      this.previewWedgeSince = 0;
+      const fresh = this.rebuildCtx();
+      return fresh || ctx;
+    }
+    return ctx;
   }
   /* 止まっている AudioContext を起こす。"suspended" だけでなく、
      アプリを離れた・画面が消えた・他の音に割り込まれたあとに iOS が使う
@@ -689,6 +714,7 @@ class PlayerEngine {
     this.master = null;
     this.previewBus = null;
     this.previewVoice = null;
+    this.previewWedgeSince = 0;
     if (old) {
       try { const c = old.close(); if (c && typeof c.catch === "function") c.catch(() => {}); } catch (e) {}
     }
@@ -712,33 +738,39 @@ class PlayerEngine {
      専用バス（previewBus）を通るので、フレーズ再生の音や master の
      音量操作とは切り離されており、入力をブロックしない。 */
   preview(midi, seconds = 0.35) {
-    const ctx = this.ensureCtx();
-    if (!this.master) return;
+    const ctx = this.ensurePreviewCtx();
+    if (!ctx || !this.master) return;
     if (!this.previewBus) {
       this.previewBus = ctx.createGain();
       this.previewBus.gain.value = 1;
       this.previewBus.connect(this.master);
     }
-    /* context が止まっている間は予約だけが溜まり、復帰したときに
-       まとめて鳴ってしまう。起こす試行だけして、この音は鳴らさない。 */
-    if (ctx.state !== "running") return;
+    /* context が止まっていても予約は入れる：止まった時計に対して
+       予約した音は、resume で時計が動き出した瞬間に鳴る（作り直しの
+       待ち時間を挟まない分、タップへの反応が速い）。 */
     this._restoreMasterGain();
     this.stopPreview();
     const dur = Math.min(Math.max(typeof seconds === "number" ? seconds : 0.35, 0.08), 1.2);
-    this.previewVoice = this.tone(midiToFreq(midi), ctx.currentTime + 0.005, dur, 0.5, this.previewBus);
+    /* 予約は時計の +0.004 秒、アタックは 0.012 秒に詰める（本家と同じ）。 */
+    this.previewVoice = this.tone(midiToFreq(midi), ctx.currentTime + 0.004, dur, 0.5, this.previewBus, 0.012);
   }
   stopPreview() {
     const voice = this.previewVoice;
     this.previewVoice = null;
     if (!voice || !this.ctx) return;
     const now = this.ctx.currentTime;
+    /* 速いフェード（15ms）で消す：プレビューが鳴り始めた後にスクロールへ
+       移った場合でも、聞こえる切れ端がなるべく短くなるようにする。 */
     try {
       voice.gain.gain.cancelScheduledValues(now);
-      voice.gain.gain.setTargetAtTime(0.0001, now, 0.012);
-    } catch (e) {}
-    voice.stop(now + 0.06);
+      voice.gain.gain.setValueAtTime(Math.max(0.0001, voice.gain.gain.value), now);
+      voice.gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.015);
+    } catch (e) {
+      try { voice.gain.gain.setTargetAtTime(0.0001, now, 0.012); } catch (e2) {}
+    }
+    voice.stop(now + 0.03);
   }
-  tone(freq, start, durSec, vol, dest) {
+  tone(freq, start, durSec, vol, dest, attackSec) {
     const ctx = this.ctx, master = this.master;
     if (!ctx || !master) return;
     const osc = ctx.createOscillator();
@@ -754,7 +786,9 @@ class PlayerEngine {
     filter.frequency.value = 2600;
     filter.Q.value = 0.4;
     const gain = ctx.createGain();
-    const attack = Math.min(0.03, durSec * 0.2);
+    /* attackSec はプレビュー用の短いアタックの指定。再生の音は省略し、
+       従来のレガートな立ち上がりのままにする。 */
+    const attack = Math.min(typeof attackSec === "number" ? attackSec : 0.03, durSec * 0.2);
     const release = Math.min(0.03, durSec * 0.15);
     gain.gain.setValueAtTime(0.0001, start);
     gain.gain.exponentialRampToValueAtTime(vol, start + attack);
@@ -1714,14 +1748,21 @@ function placeItem(item) {
 /* 入力時の確認音の長さ（秒）。選んだ音符の長さやテンポとは無関係の固定値。
    確認音が長いと「鳴り終わるまで次が入れない」ように感じるため短くする。 */
 const INPUT_PREVIEW_SEC = 0.35;
-function addNote(midi) {
+function addNote(midi, alreadySounded = false) {
   if (S.isPlaying) stopPlayback();
   const prevNotes = S.notes;
   placeItem({ midi, beats: S.selDuration, isRest: false, ...(S.selTriplet ? { triplet: true } : S.selSextuplet ? { sextuplet: true } : {}) });
   renderAll();
   /* 音符の登録と描画を先に完了させてから確認音を鳴らす。確認音の再生状態が
-     次の入力をブロックすることはない（プレビュー側も単音切り替えで即応する）。 */
-  if (S.notes !== prevNotes) { try { player.preview(midi, INPUT_PREVIEW_SEC); } catch (e) {} }
+     次の入力をブロックすることはない（プレビュー側も単音切り替えで即応する）。
+     alreadySounded は鍵盤側の静止確認（45ms）を通過してプレビューが
+     鳴り始めている場合で、そのときは二重に鳴らさない。静止確認より
+     速く離したタップは false で来て、ここでプレビューを鳴らす。
+     戻り値は「音符が実際に入ったか」（上限で拒否されたら false）。
+     鍵盤側は拒否されたときに鳴り始めたプレビューを止めるために使う。 */
+  const placed = S.notes !== prevNotes;
+  if (placed && !alreadySounded) { try { player.preview(midi, INPUT_PREVIEW_SEC); } catch (e) {} }
+  return placed;
 }
 function addRest() {
   if (S.isPlaying) stopPlayback();
@@ -2833,7 +2874,11 @@ window.A = {
   toggleCountIn: () => { S.countIn = !S.countIn; updateDock(); },
   toggleLoop: () => { S.loop = !S.loop; updateDock(); },
   toggleMetroOnly: () => { if (S.isMetroOnly) stopMetroOnly(); else startMetroOnly(); },
-  key: (midi) => addNote(midi),
+  key: (midi, alreadySounded) => addNote(midi, alreadySounded),
+  /* 鍵盤の静止確認を通過したタップのプレビュー発音／停止（入力はしない）。
+     発音は pointerup の入力より先に、押下から 45ms 静止した時点で始まる。 */
+  previewTap: (midi) => { try { player.preview(midi, INPUT_PREVIEW_SEC); } catch (e) {} },
+  previewStop: () => { try { player.stopPreview(); } catch (e) {} },
 };
 
 /* renderHead のフォーカス保持（タイトル入力・共有テキスト） */
@@ -2895,9 +2940,13 @@ init();
    touch-action: manipulation だけでは WebView でズームが止まらないため、
    JavaScript で強く止める：
    1) 鍵盤は「タップ＝入力／ドラッグ＝スクロール」を指の動きで判別する。
-      pointerdown では入力せず保留し、指が 10px 以上動いたらスクロールとみなして
-      取り消す（音は鳴らず、譜面の選択＝カーソルも動かない）。動かずに指を離した
-      ときだけ、その時点で音を入れる。click を待たないので速い連打でも欠けない。
+      音符の入力は pointerdown ではせず保留し、指を離したときだけ確定する
+      （スクロールで音符が入ったりカーソルが消えたりしない）。ただし音は
+      入力を待たない：押してから 45ms の間、指がほぼ動かなければタップと
+      判断してプレビュー音を鳴らす。スクロールはその短い確認時間のうちに
+      指が動く（またはブラウザがスクロールとして処理する）ため、音が出る
+      前にキャンセルされて無音になる。45ms 未満の速いタップは、指を離した
+      ときの入力側プレビューで鳴らす。click を待たないので速い連打でも欠けない。
       他の主要ボタン・五線譜の音符もタッチ時は pointerdown で先に実行する。
    2) document の touchend を監視し、前回から 350ms 以内の連続タップは
       preventDefault してダブルタップズーム（と click の発生自体）を止める。
@@ -2939,23 +2988,47 @@ init();
     if (k && at && Date.now() - at < 500) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
-  /* 鍵盤の保留中の押下（pointerId → { midi, x, y, moved }）。
+  /* 鍵盤の保留中の押下（pointerId → { midi, x, y, moved, previewOn, soundTimer }）。
      pointerdown で即入力すると、鍵盤を横スクロールしようと触れただけで
-     音が鳴り、譜面のカーソル（選択中の音）が飛んでしまうため、指を離すまで
-     保留し、途中で指が動いたらスクロールとみなして取り消す。 */
+     音符が入り、譜面のカーソル（選択中の音）が飛んでしまうため、入力は
+     指を離すまで保留し、途中で指が動いたらスクロールとみなして取り消す。
+     一方プレビュー音は、押下直後に始める 45ms の静止確認タイマーが
+     満了した時点で鳴らす（SOUND_DELAY_MS）。スクロールは確認時間内に
+     指が動くのでタイマーが取り消され、音は出ない。鳴り始めた後に
+     動き出したら、鳴っている音を止めるのが保険になる。 */
   var pendingKeys = {};
-  var KEY_DRAG_PX = 10;
+  var KEY_DRAG_PX = 6;
+  var SOUND_DELAY_MS = 45;
+  function clearKeySoundTimer(p) {
+    if (p && p.soundTimer != null) { window.clearTimeout(p.soundTimer); p.soundTimer = null; }
+  }
+  function stopKeyPreview(p) {
+    if (p && p.previewOn) {
+      p.previewOn = false;
+      if (window.A && typeof window.A.previewStop === "function") window.A.previewStop();
+    }
+  }
 
   document.addEventListener("pointerdown", function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    /* 鍵盤：ポインター種別を問わず、まず保留する（確定は pointerup） */
+    /* 鍵盤：ポインター種別を問わず、まず保留する（入力の確定は pointerup） */
     var kb = t.closest(".kb-white-hit, .kb-black");
     if (kb) {
       if (kb.disabled) return;
       var midi = parseInt(kb.getAttribute("data-midi"), 10);
       if (!isNaN(midi)) {
-        pendingKeys[e.pointerId] = { midi: midi, x: e.clientX, y: e.clientY, moved: false };
+        var press = { midi: midi, x: e.clientX, y: e.clientY, moved: false, previewOn: false, soundTimer: null };
+        pendingKeys[e.pointerId] = press;
+        /* 静止確認：このタイマーが満了するまで指がほぼ動かなければ
+           タップと判断してプレビューを鳴らす。満了前に離した速い
+           タップは pointerup 側の入力プレビューで鳴らす。 */
+        press.soundTimer = window.setTimeout(function () {
+          press.soundTimer = null;
+          if (pendingKeys[e.pointerId] !== press || press.moved) return;
+          press.previewOn = true;
+          if (window.A && typeof window.A.previewTap === "function") window.A.previewTap(press.midi);
+        }, SOUND_DELAY_MS);
         e.preventDefault();
       }
       return;
@@ -2979,23 +3052,40 @@ init();
     }
   }, { passive: false });
 
-  /* 鍵盤の保留の確定／取り消し。指が KEY_DRAG_PX 以上動いたらスクロール操作と
-     みなし、離しても入力しない。ブラウザがスクロールを引き受けたときは
-     pointercancel が来るので、そちらでも取り消す。 */
+  /* 鍵盤の保留の確定／取り消し。指が KEY_DRAG_PX を超えて動いたらスクロール
+     操作とみなし、静止確認タイマーを取り消し（鳴り始めていたら音も止め）、
+     離しても入力しない。ブラウザがスクロールを引き受けたときは
+     pointercancel が来るので、そちらでも同じく取り消す。 */
   document.addEventListener("pointermove", function (e) {
     var p = pendingKeys[e.pointerId];
-    if (p && (Math.abs(e.clientX - p.x) > KEY_DRAG_PX || Math.abs(e.clientY - p.y) > KEY_DRAG_PX)) p.moved = true;
+    if (!p || p.moved) return;
+    if (Math.abs(e.clientX - p.x) > KEY_DRAG_PX || Math.abs(e.clientY - p.y) > KEY_DRAG_PX) {
+      p.moved = true;
+      clearKeySoundTimer(p);
+      stopKeyPreview(p);
+    }
   }, { passive: true });
   document.addEventListener("pointerup", function (e) {
     var p = pendingKeys[e.pointerId];
     if (!p) return;
     delete pendingKeys[e.pointerId];
-    if (p.moved) return;
+    clearKeySoundTimer(p);
+    if (p.moved) { stopKeyPreview(p); return; }
     lastAct["key:" + p.midi] = Date.now();
-    if (window.A && typeof window.A.key === "function") window.A.key(p.midi);
+    if (window.A && typeof window.A.key === "function") {
+      /* previewOn のタップは音が鳴り始めているので入力側では鳴らし直さない。
+         入ったタップのプレビューはそのまま鳴り終わる。入力が上限で
+         拒否されたときだけ、鳴り始めた音を止める。 */
+      var placed = window.A.key(p.midi, p.previewOn);
+      if (!placed && p.previewOn) stopKeyPreview(p);
+    }
   });
   document.addEventListener("pointercancel", function (e) {
+    var p = pendingKeys[e.pointerId];
+    if (!p) return;
     delete pendingKeys[e.pointerId];
+    clearKeySoundTimer(p);
+    stopKeyPreview(p);
   });
 })();
 </script>
